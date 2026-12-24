@@ -16,6 +16,8 @@ Read [DATA-SOURCES.md](../DATA-SOURCES.md#terms-of-use) first: a **public** host
 
 Other free static hosts that can deploy from a private repository work the same way. Keep the address the same afterwards: the collection is stored per web address.
 
+All GitHub Pages sites of one account share one web origin (`<user>.github.io`), and with it the browser storage. Your other apps there use different storage keys, so nothing collides, but any page on that origin could read or change the collection. Host only your own, trusted apps there, or give this app its own (sub)domain.
+
 ## 2. Install on the phone
 
 1. Open the address in **Chrome** (not in an Incognito tab).

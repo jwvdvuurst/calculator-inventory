@@ -14,7 +14,6 @@ or to the icons: otherwise the CSP blocks the changed code, or installed apps ke
 from __future__ import annotations
 
 import base64
-import datetime
 import hashlib
 import json
 import re
@@ -44,7 +43,9 @@ BRANDS = {
 BRAND_CODES = set(BRANDS.values()) | {"curta"}
 ID_PATTERN = re.compile(r"^(?:[0-9]{5,6}|m-[a-z0-9]+(?:-[a-z0-9]+)*)$")
 DETAIL_LINK = re.compile(r"BONUS/([0-9]{5,6})[\\/]1\.htm$")
-MAX_YEAR = datetime.date.today().year + 1
+# Source text is untrusted: no markup, control, bidirectional-override or zero-width characters.
+UNSAFE_TEXT = re.compile(r"[\x00-\x1f\x7f<>\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
+MANUAL_KEYS = {"id", "b", "m", "k", "l", "p", "y", "t", "f", "g", "src"}
 EXPECTED_MINIMUM = {"canon": 800, "casio": 1800, "hp": 100, "sharp": 1500, "sinclair": 40, "ti": 600, "curta": 2}
 
 
@@ -78,13 +79,14 @@ def clean(text: str) -> str:
     return re.sub(r"\s+", " ", text.replace("\xa0", " ")).strip()
 
 
-def parse_year(text: str) -> tuple[int | None, str]:
+def parse_year(text: str, max_year: int) -> tuple[int | None, str]:
     """Return (sortable year or None, display text). '197?' sorts as 1970."""
     display = text.replace("<=-", "≤ ").replace("<=", "≤ ")
-    match = re.search(r"(1[89][0-9]{2}|20[0-9]{2})", text)
+    # A four-digit year that is not part of a longer number, or yyyymm as in "201803".
+    match = re.search(r"(?<![0-9])(1[89][0-9]{2}|20[0-9]{2})(?:0[1-9]|1[0-2])?(?![0-9])", text)
     if match:
         year = int(match.group(1))
-        return (year if 1900 <= year <= MAX_YEAR else None), display
+        return (year if 1900 <= year <= max_year else None), display
     decade = re.fullmatch(r"~?(19[0-9])\?", text)
     if decade:
         return int(decade.group(1)) * 10, display
@@ -105,7 +107,7 @@ def verify_sources() -> list[Path]:
     return paths
 
 
-def build(paths: list[Path]) -> tuple[list[dict], dict]:
+def build(paths: list[Path], max_year: int) -> tuple[list[dict], dict]:
     report: dict = {"rows": 0, "selected": 0, "yearUnknown": 0, "yearRejected": [], "excludedPrefixes": {}}
     records = []
     for path in paths:
@@ -125,7 +127,7 @@ def build(paths: list[Path]) -> tuple[list[dict], dict]:
             if not link or not model:
                 raise SystemExit(f"Unexpected row in {path.name}: {title!r} {row[0]['links'][0]!r}")
             year_text = clean(row[4]["text"])
-            year, display = parse_year(year_text)
+            year, display = parse_year(year_text, max_year)
             if year is None:
                 if year_text:
                     report["yearRejected"].append(f"{title}: {year_text}")
@@ -146,12 +148,15 @@ def build(paths: list[Path]) -> tuple[list[dict], dict]:
             records.append({key: value for key, value in record.items() if value not in ("", None, [])})
     manual = json.loads(MANUAL.read_text(encoding="utf-8"))["entries"]
     for entry in manual:
+        unknown = set(entry) - MANUAL_KEYS
+        if unknown:
+            raise SystemExit(f"Unknown keys in manual entry {entry.get('id')}: {sorted(unknown)}")
         records.append({key: value for key, value in entry.items() if key != "src"})
     report["selected"] = len(records)
     return records, report
 
 
-def validate(records: list[dict]) -> dict:
+def validate(records: list[dict], max_year: int) -> dict:
     seen: set[str] = set()
     counts: dict[str, int] = {}
     for record in records:
@@ -163,12 +168,14 @@ def validate(records: list[dict]) -> dict:
             raise SystemExit(f"Invalid brand or model: {record}")
         for key in ("m", "k", "l", "p", "t", "f"):
             value = record.get(key, "")
-            if not isinstance(value, str) or len(value) > 200 or re.search(r"[\x00-\x1f<>]", value):
+            if not isinstance(value, str) or len(value) > 200 or UNSAFE_TEXT.search(value):
                 raise SystemExit(f"Invalid text in {rid}.{key}: {value!r}")
-        if "y" in record and not (isinstance(record["y"], int) and 1900 <= record["y"] <= MAX_YEAR):
+        if "y" in record and not (isinstance(record["y"], int) and 1900 <= record["y"] <= max_year):
             raise SystemExit(f"Invalid year in {rid}: {record['y']}")
-        if not isinstance(record.get("g", []), list):
-            raise SystemExit(f"Invalid tags in {rid}")
+        tags = record.get("g", [])
+        if not isinstance(tags, list) or len(tags) > 20 or not all(
+                isinstance(tag, str) and tag and len(tag) <= 100 and not UNSAFE_TEXT.search(tag) for tag in tags):
+            raise SystemExit(f"Invalid tags in {rid}: {tags!r}")
         counts[record["b"]] = counts.get(record["b"], 0) + 1
     for brand, minimum in EXPECTED_MINIMUM.items():
         if counts.get(brand, 0) < minimum:
@@ -204,11 +211,24 @@ def embed(catalogue: dict) -> str:
     return html
 
 
-def stamp_service_worker(html: str) -> str:
-    digest = hashlib.sha256(html.encode("utf-8"))
+VERSION_META = re.compile(r'<meta name="app-version" content="[^"]*">')
+
+
+def app_version(html: str) -> str:
+    """Hash of index.html (with its own version stamp blanked), the manifest and the icons."""
+    digest = hashlib.sha256(VERSION_META.sub('<meta name="app-version" content="">', html).encode("utf-8"))
     for name in STATIC_ASSETS:
         digest.update((ROOT / name).read_bytes())
-    version = digest.hexdigest()[:16]
+    return digest.hexdigest()[:16]
+
+
+def stamp_version(html: str) -> str:
+    """Write the same version into index.html and sw.js; the service worker installs only matching pages."""
+    version = app_version(html)
+    html, count = VERSION_META.subn(f'<meta name="app-version" content="{version}">', html)
+    if count != 1:
+        raise SystemExit("index.html must contain exactly one app-version meta element")
+    INDEX.write_text(html, encoding="utf-8", newline="\n")
     text = SERVICE_WORKER.read_text(encoding="utf-8")
     text, count = re.subn(r'const VERSION = "[^"]*";', f'const VERSION = "{version}";', text)
     if count != 1:
@@ -219,9 +239,11 @@ def stamp_service_worker(html: str) -> str:
 
 def main() -> int:
     paths = verify_sources()
-    records, report = build(paths)
-    counts = validate(records)
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    # Derived from the retrieval date, so the same pinned input always gives the same output.
+    max_year = int(manifest["retrieved"][:4]) + 1
+    records, report = build(paths, max_year)
+    counts = validate(records, max_year)
     body = json.dumps(records, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     version = manifest["retrieved"] + "." + hashlib.sha256(body.encode("utf-8")).hexdigest()[:7]
     catalogue = {
@@ -235,7 +257,7 @@ def main() -> int:
                    "yearRejected": sorted(report["yearRejected"])})
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     html = embed(catalogue)
-    sw_version = stamp_service_worker(html)
+    sw_version = stamp_version(html)
     print(f"{len(records)} calculators {dict(sorted(counts.items()))}; catalogue {version}; sw {sw_version}; "
           f"index.html {len(html.encode('utf-8')) // 1024} kB")
     return 0

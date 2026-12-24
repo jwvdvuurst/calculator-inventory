@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import importlib.util
 import json
 import re
 import struct
@@ -20,6 +21,13 @@ DEPLOYED = ("index.html", "sw.js", "manifest.webmanifest", "icon-192.png", "icon
 SCRIPT = re.search(r"<script>(.*?)</script>", INDEX, re.DOTALL).group(1)
 STYLE = re.search(r"<style>(.*?)</style>", INDEX, re.DOTALL).group(1)
 MARKUP = re.sub(r"<script\b.*?</script>|<style>.*?</style>", "", INDEX, flags=re.DOTALL)
+
+
+def load_generator():
+    spec = importlib.util.spec_from_file_location("generate_catalogue", ROOT / "scripts" / "generate-catalogue.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def csp_hash(text: str) -> str:
@@ -44,8 +52,8 @@ class CatalogueTests(unittest.TestCase):
 
     def test_curta_entries(self) -> None:
         curtas = {c["id"]: c for c in CALCS if c["b"] == "curta"}
-        self.assertEqual(curtas["m-curta-1"]["m"], "Curta Type I")
-        self.assertEqual(curtas["m-curta-2"]["m"], "Curta Type II")
+        self.assertEqual(curtas["m-curta-1"]["m"], "Type I")
+        self.assertEqual(curtas["m-curta-2"]["m"], "Type II")
         self.assertEqual(curtas["m-curta-2"]["y"], 1954)
 
     def test_known_models_present(self) -> None:
@@ -134,12 +142,39 @@ class InstallableAppTests(unittest.TestCase):
         self.assertIn("url.origin !== self.location.origin", sw)
 
     def test_service_worker_version_is_current(self) -> None:
-        digest = hashlib.sha256(INDEX.encode("utf-8"))
+        blank = re.sub(r'<meta name="app-version" content="[^"]*">', '<meta name="app-version" content="">', INDEX)
+        digest = hashlib.sha256(blank.encode("utf-8"))
         for name in ("manifest.webmanifest", "icon-192.png", "icon-512.png"):
             digest.update((ROOT / name).read_bytes())
+        version = digest.hexdigest()[:16]
         sw = (ROOT / "sw.js").read_text(encoding="utf-8")
-        self.assertIn(f'const VERSION = "{digest.hexdigest()[:16]}";', sw,
-                      "run scripts/generate-catalogue.py after changing index.html, the manifest or the icons")
+        hint = "run scripts/generate-catalogue.py after changing index.html, the manifest or the icons"
+        self.assertIn(f'const VERSION = "{version}";', sw, hint)
+        self.assertIn(f'<meta name="app-version" content="{version}">', INDEX, hint)
+
+
+class GeneratorTests(unittest.TestCase):
+    """The source pages are untrusted input: the generator must reject what it cannot vouch for."""
+
+    def setUp(self) -> None:
+        self.gen = load_generator()
+        self.good = {"id": "12345", "b": "casio", "m": "FX82", "t": "1980", "y": 1980, "f": "Pocket", "g": ["Data"]}
+
+    def test_accepts_normal_text(self) -> None:
+        for value in ("FX92 Collége", "PS20/20", "Pocket computer", "Desktop with Display+Printer", "≤ 1986"):
+            self.assertIsNone(self.gen.UNSAFE_TEXT.search(value), value)
+
+    def test_rejects_markup_bidi_and_zero_width_text(self) -> None:
+        for field, value in (("g", ["<script>alert(1)<"]), ("m", "FX\u202e82"), ("k", "a\u200bb"), ("g", "not a list"), ("g", [""])):
+            record = dict(self.good, **{field: value})
+            with self.assertRaises(SystemExit, msg=(field, value)):
+                self.gen.validate([record], 2027)
+
+    def test_year_parsing(self) -> None:
+        cases = {"1980": 1980, "~1975": 1975, "sep-1965": 1965, "201803": 2018, "197?": 1970,
+                 "19800": None, "2063": None, "": None, "<=-1986": 1986}
+        for text, year in cases.items():
+            self.assertEqual(self.gen.parse_year(text, 2027)[0], year, text)
 
 
 if __name__ == "__main__":

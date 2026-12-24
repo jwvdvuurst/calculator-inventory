@@ -32,7 +32,7 @@ The inline script is one IIFE:
 
 ## Data model
 
-A catalogue entry, using short keys to keep the embedded catalogue small (849 kB in total):
+A catalogue entry, using short keys to keep the embedded catalogue small (about 785 KiB of JSON; `index.html` is about 850 kB in total):
 
 ```json
 { "id": "08944", "b": "hp", "m": "10", "p": "10", "y": 1977, "t": "1977", "f": "Desktop with Display+Printer", "g": [] }
@@ -59,13 +59,19 @@ These rules are carried over from the DMC app:
 
 New in this app:
 
-- **Web Locks.** Each save runs inside `navigator.locks.request(KEY, …)`, so saves from several tabs or windows run one at a time. Without Web Locks the app saves directly, with the small race documented for the DMC app.
+- **Web Locks.** Each save runs inside `navigator.locks.request(KEY, …)`, so saves from several tabs or windows run one at a time. Without Web Locks the app saves directly and keeps each saved change *unconfirmed*: it is applied on top of whatever is read, and saved again, until a re-read 300 to 600 ms later shows it stored (at most 10 rounds; after that the app warns). In that window a change to the same calculator made in another tab can be overridden. Chrome on Android has Web Locks, so this is only a fallback.
 - **Merge rule.** On import, *owned* wins over *wish*, so a merge never removes an owned mark.
+- **Limits.** An import file may hold at most 20,000 entries, and a merge is refused if the result would exceed that. Stored data is never treated as damaged because of its size.
+- **Damaged data at start-up.** If the stored collection cannot be read and this window has never read a good collection, the app copies it aside and turns saving off. It does not continue with an empty collection. The user can download the stored data or choose "Start with an empty collection". Saved copies can be downloaded one at a time, exactly as stored, so a readable copy can be imported again.
+- **Canonical keys only.** Import and storage keys must already be in canonical form, so `" 12345 "` cannot override `"12345"` in the same file.
 
 ## Offline behaviour and updates
 
 - `sw.js` pre-caches the five deployed files on install. It answers navigations with the cached `index.html` (cache first) and only handles requests to its own origin.
-- `VERSION` in `sw.js` is a hash of `index.html`, the manifest and the icons, written by the generator. A deployed change gives a new `sw.js`. Chrome finds it on the next launch, installs it, and removes the old cache. The page then says "A new version of the app is installed" with a reload button.
+- The generator writes the same `VERSION` into `sw.js` and into `<meta name="app-version">` in `index.html`. It is a hash of `index.html` (with that stamp blanked), the manifest and the icons. A deployed change gives a new `sw.js`. Chrome finds it on the next launch and installs it, then removes the old cache. The page then says "A new version of the app is installed" with a reload button.
+- On install the service worker fetches `index.html?v=VERSION`, which bypasses CDN caches, and accepts it only if it carries the same version stamp. A half-finished deploy, where a CDN serves the new `sw.js` with the old `index.html`, therefore fails to install and leaves the previous version running. A failed install deletes its own partial cache.
+- If something else deletes the cache (for example another app on the same origin), the next online visit is served from the network and refills the cache, so offline start works again.
+- Cache names include the service worker's scope (`calcinv-<scope>-<version>`), so two copies of the app on one origin never delete each other's cache.
 - Registration only happens in a secure context (HTTPS or localhost). Opened from disk, the app still works but has no offline start.
 
 ## Security model
@@ -77,4 +83,4 @@ New in this app:
 | Remote code or data exfiltration | CSP `default-src 'none'`, `connect-src 'none'`, hash-pinned script and style; `worker-src`, `manifest-src` and `img-src` allow `'self'` only | A `<meta>` CSP cannot set `frame-ancestors` |
 | Leaking data through external links | Links are built from catalogue data only; `noopener noreferrer`; `no-referrer` policy | A marketplace learns that someone searched for that model |
 | Service worker serving stale or foreign content | Same-origin requests only; a versioned cache; the old cache is deleted on activation | A broken deployment stays cached until the next fixed version |
-| Other pages on the same origin | Distinct storage key and cache prefix; the service worker scope is limited to the app's folder | All GitHub Pages projects of one account share `<user>.github.io` storage |
+| Other pages on the same origin | Distinct storage key, lock name and scope-specific cache names; the service worker scope is limited to the app's folder | All GitHub Pages projects of one account share `<user>.github.io`: any of them can read or change `calcinv.*` data, use up the shared storage quota, or clear caches. Only trusted apps should share the origin; a custom (sub)domain gives the app its own origin |

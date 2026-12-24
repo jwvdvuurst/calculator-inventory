@@ -21,13 +21,16 @@ const FILES = {
 };
 const PHONE = { width: 412, height: 915 };
 let server, baseUrl, browser, total;
+const overrides = new Map(); // served path -> replacement text, for update tests
 
 before(async () => {
     server = http.createServer((req, res) => {
-        const entry = FILES[req.url.split("?")[0]];
+        // Also served under /repo/, like a GitHub Pages project site.
+        const url = req.url.split("?")[0];
+        const entry = FILES[url.replace(/^\/repo(?=\/)/, "")];
         if (!entry) { res.writeHead(404); res.end(); return; }
         res.writeHead(200, { "Content-Type": entry[1], "Cache-Control": "no-cache" });
-        res.end(fs.readFileSync(path.join(ROOT, entry[0])));
+        res.end(overrides.has(url) ? overrides.get(url) : fs.readFileSync(path.join(ROOT, entry[0])));
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     baseUrl = `http://127.0.0.1:${server.address().port}/`;
@@ -51,7 +54,7 @@ async function open(options = {}) {
     context.on("request", (r) => {
         const url = r.url();
         if (url.startsWith("data:") || url.startsWith("blob:")) { return; }
-        if (!url.startsWith(baseUrl) || !FILES["/" + url.slice(baseUrl.length).split("?")[0]]) { problems.push("request: " + url); }
+        if (!url.startsWith(baseUrl) || !FILES["/" + url.slice(baseUrl.length).split("?")[0].replace(/^repo\//, "")]) { problems.push("request: " + url); }
     });
     const page = await context.newPage();
     page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
@@ -133,10 +136,13 @@ test("marketplace search text drops version suffixes and prefixes TI numbers", a
         const C = window.CALCINV.Catalogue;
         const all = window.CALCINV.state().catalogue.calculators;
         const find = (t) => all.find((c) => c.title === t);
-        return [C.searchText(find("Texas Instruments 30 (version-1)")), C.searchText(find("Curta Curta Type II")),
+        return [C.searchText(find("Texas Instruments 30 (version-1)")), C.searchText(find("Curta Type II")),
                 C.searchText(find("Sinclair Cambridge (version-3)"))];
     });
     assert.deepEqual(texts, ["TI-30", "Curta Type II", "Sinclair Cambridge"]);
+    const slashes = await page.evaluate(() => window.CALCINV.state().catalogue.calculators
+        .filter((c) => c.model.includes("/")).map((c) => window.CALCINV.Catalogue.searchText(c)));
+    assert.ok(slashes.length >= 3 && slashes.every((t) => !t.includes("/")), JSON.stringify(slashes));
     await context.close();
 });
 
@@ -163,6 +169,10 @@ test("search matches punctuation-free, multi-word, brand aliases and AKA names, 
     const { context, page, problems } = await open();
     await search(page, "fx-82");
     assert.equal(await firstTitle(page), "Casio FX82");
+    await search(page, "hp 41-c"); // "41-c" appears nowhere in the data: only the punctuation-free match finds it
+    assert.equal(await firstTitle(page), "HP 41C");
+    await search(page, "HP 41"); // prefix ranking: the 41 series before other brands' models containing "41"
+    assert.match(await firstTitle(page), /^HP 41/);
     await search(page, "hewlett 12c");
     assert.equal(await firstTitle(page), "HP 12C");
     await search(page, "oxford 100");
@@ -218,7 +228,7 @@ test("copy wishlist copies titles; empty wishlist says so", async () => {
     await button(page, "m-curta-2", "wish").click();
     await settle(page);
     await page.click("#copy-wishlist");
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "Curta Curta Type II (1954)");
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "Curta Type II (1954)");
     await assertClean(problems);
     await context.close();
 });
@@ -296,6 +306,7 @@ test("invalid imports are rejected and change nothing", async () => {
         ['{"app":"calculator-inventory","schemaVersion":1,"items":{"__proto__":"owned"}}', /Invalid identifiers/],
         [JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { "m-x\u202e": "owned" } }), /Invalid identifiers or values: m-x(?!\u202e)/],
         [JSON.stringify({ app: "dmc25-inventory", schemaVersion: 1, owned: {} }), /not a backup of this app/],
+        [JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { "m-curta-1": "owned", " m-curta-1 ": "wish" } }), /Invalid identifiers/],
         [JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { x: deep } }), /./],
         ["x".repeat(1024 * 1024 + 10), /too large/]
     ];
@@ -308,21 +319,66 @@ test("invalid imports are rejected and change nothing", async () => {
         await page.evaluate(() => document.querySelector('[data-banner="import"]').remove());
     }
     assert.equal(await page.isHidden("#import-review"), true);
+    // A valid file after a failed one: the old error disappears.
+    await importText(page, "{not json");
+    await page.waitForSelector('[data-banner="import"]');
+    await importText(page, JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: {} }));
+    await page.waitForSelector("#import-review:not([hidden])");
+    assert.equal(await page.locator('[data-banner="import"]').count(), 0);
     await assertClean(problems);
     await context.close();
 });
 
-test("corrupted storage is copied aside once and the app continues", async () => {
+test("damaged storage at start: copied aside, saving off until the user starts empty; the copy can be downloaded", async () => {
     const init = { script: (k) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(k, "{broken"); } }, arg: KEY };
     const { context, page } = await open({ init });
-    assert.match(await page.textContent('[data-banner="stored"]'), /damaged/);
+    assert.match(await page.textContent('[data-banner="stored"]'), /damaged.*Saving is off/);
     const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes(".damaged.")));
     assert.equal(keys.length, 1);
     assert.equal(await page.isVisible("#recovery"), true);
     await search(page, "curta");
     await button(page, "m-curta-1", "own").click();
     await settle(page);
-    assert.deepEqual((await stored(page)).items, { "m-curta-1": "owned" });
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), KEY), "{broken", "not overwritten before the user decides");
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#recovery-download")]);
+    assert.equal(fs.readFileSync(await download.path(), "utf8"), "{broken");
+    await page.click('[data-banner="stored"] button:has-text("Start with an empty collection")');
+    await settle(page);
+    await button(page, "m-curta-2", "wish").click();
+    await settle(page);
+    assert.deepEqual((await stored(page)).items, { "m-curta-1": "owned", "m-curta-2": "wish" });
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes(".damaged.")).length), 1);
+    await context.close();
+});
+
+test("merging cannot grow the collection past the limit; large stored data is never treated as damaged", async () => {
+    const { context, page } = await open();
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    const file = (prefix) => JSON.stringify({ app: "calculator-inventory", schemaVersion: 1,
+        items: Object.fromEntries(Array.from({ length: 15000 }, (_, i) => [`m-${prefix}-${i}`, "wish"])) });
+    await importText(page, file("a"));
+    await page.waitForSelector("#import-review:not([hidden])");
+    await page.click("#import-merge");
+    await settle(page);
+    assert.equal(Object.keys((await stored(page)).items).length, 15001);
+    await importText(page, file("b"));
+    await page.waitForSelector("#import-review:not([hidden])");
+    await page.click("#import-merge");
+    await page.waitForSelector('[data-banner="import"]');
+    assert.match(await page.textContent('[data-banner="import"]'), /more than 20,000 entries. Nothing was changed/);
+    assert.equal(Object.keys((await stored(page)).items).length, 15001);
+    // Stored data above the file limit (for example from an older version) still loads.
+    await page.evaluate((k) => {
+        const items = Object.fromEntries(Array.from({ length: 30000 }, (_, i) => [`m-c-${i}`, "wish"]));
+        items["m-curta-1"] = "owned";
+        localStorage.setItem(k, JSON.stringify({ schemaVersion: 1, items }));
+    }, KEY);
+    await page.reload();
+    await page.waitForSelector("#list li");
+    assert.equal(await page.locator('[data-banner="stored"]').count(), 0);
+    assert.equal((await stats(page)).owned, "1");
     await context.close();
 });
 
@@ -419,7 +475,7 @@ test("service worker installs, and the app starts offline after a reload", async
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     const keys = await page.evaluate(() => caches.keys());
     assert.equal(keys.length, 1);
-    assert.match(keys[0], /^calcinv-[0-9a-f]{16}$/);
+    assert.equal(keys[0], "calcinv-" + baseUrl + "-" + fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").match(/const VERSION = "([^"]*)"/)[1]);
     await context.setOffline(true);
     await page.reload();
     await page.waitForSelector("#list li");
@@ -430,7 +486,80 @@ test("service worker installs, and the app starts offline after a reload", async
     await context.close();
 });
 
-for (const viewport of [{ width: 320, height: 640 }, { width: 360, height: 780 }, PHONE, { width: 915, height: 412 }, { width: 1280, height: 800 }]) {
+test("without Web Locks, simultaneous taps in two tabs are still all kept", async () => {
+    const init = { script: () => { Object.defineProperty(Navigator.prototype, "locks", { get() { return undefined; } }); } };
+    const { context, page } = await open({ init });
+    const other = await context.newPage();
+    await other.goto(baseUrl);
+    await other.waitForSelector("#list li");
+    assert.equal(await page.evaluate(() => navigator.locks), undefined);
+    const ids = await page.evaluate(() => window.CALCINV.state().catalogue.calculators.slice(0, 40).map((c) => c.id));
+    await Promise.all([
+        page.evaluate((list) => { list.slice(0, 20).forEach((id) => document.querySelector(`button.own[data-id="${id}"]`).click()); }, ids),
+        other.evaluate((list) => { list.slice(20).forEach((id) => document.querySelector(`button.wish[data-id="${id}"]`).click()); }, ids)
+    ]);
+    await page.waitForFunction((k) => Object.keys(JSON.parse(localStorage.getItem(k)).items).length === 40, KEY, { timeout: 10000 });
+    await context.close();
+});
+
+test("if something else clears the cache, the next online visit refills it and offline start works again", async () => {
+    const { context, page } = await open({ serviceWorkers: "allow" });
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 }).catch(() => page.reload());
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await page.evaluate(async () => { for (const key of await caches.keys()) { await caches.delete(key); } });
+    await page.reload(); // online: served from the network, cache refilled in the background
+    await page.waitForSelector("#list li");
+    await page.waitForFunction(async () => { const k = await caches.keys(); return k.length === 1 && (await (await caches.open(k[0])).keys()).length === 5; });
+    await context.setOffline(true);
+    await page.reload();
+    await page.waitForSelector("#list li");
+    await context.setOffline(false);
+    await context.close();
+});
+
+test("under a subpath: offline start, then an update is announced and served after reload", async () => {
+    const repo = baseUrl + "repo/";
+    const { context, page, problems } = await open({ serviceWorkers: "allow", url: repo });
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 }).catch(() => page.reload());
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    assert.equal(await page.evaluate(() => navigator.serviceWorker.controller.scriptURL), repo + "sw.js");
+    const oldKeys = await page.evaluate(() => caches.keys());
+
+    const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").replace(/const VERSION = "[^"]*";/, 'const VERSION = "test-update-v2";');
+    const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8").replace("<title>Calculator Collection</title>", "<title>Calculator Collection v2</title>");
+    try {
+        // A half-finished deploy (CDN still serving the old index.html with the new sw.js) must not be installed.
+        overrides.set("/repo/sw.js", sw);
+        await page.reload();
+        await page.waitForSelector("#list li");
+        await page.waitForTimeout(1500);
+        assert.equal(await page.locator('[data-banner="update"]').count(), 0);
+        assert.deepEqual(await page.evaluate(() => caches.keys()), oldKeys);
+
+        // The complete deploy: a changed title (outside the hashed script and style) and the matching version stamp.
+        const stamped = html.replace(/<meta name="app-version" content="[^"]*">/, '<meta name="app-version" content="test-update-v2">');
+        overrides.set("/repo/", stamped); overrides.set("/repo/index.html", stamped);
+        await page.reload(); // served from the old cache; the browser finds the new sw.js
+        await page.waitForSelector("#list li");
+        assert.equal(await page.title(), "Calculator Collection");
+        await page.waitForSelector('[data-banner="update"]', { timeout: 15000 });
+        await Promise.all([page.waitForNavigation(), page.click('[data-banner="update"] button')]);
+        await page.waitForSelector("#list li");
+        assert.equal(await page.title(), "Calculator Collection v2");
+        const keys = await page.evaluate(() => caches.keys());
+        assert.deepEqual(keys, ["calcinv-" + repo + "-test-update-v2"]);
+        assert.notDeepEqual(keys, oldKeys);
+    } finally {
+        overrides.clear();
+    }
+    assert.deepEqual(problems, []);
+    await context.close();
+});
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 780 }, { width: 375, height: 667 }, { width: 390, height: 844 }, PHONE,
+    { width: 430, height: 932 }, { width: 915, height: 412 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
     test(`layout at ${viewport.width}x${viewport.height}: no horizontal scroll, 44 px targets, 16 px inputs`, async () => {
         const { context, page } = await open({ viewport, isMobile: viewport.width < 1000 });
         await search(page, "curta");
@@ -458,7 +587,7 @@ test("keyboard operation and accessible names", async () => {
     const { context, page } = await open({ isMobile: false });
     await search(page, "curta type ii");
     const own = button(page, "m-curta-2", "own");
-    assert.equal(await own.evaluate((b) => b.textContent.replace(/\s+/g, " ").trim()), "Owned Curta Curta Type II");
+    assert.equal(await own.evaluate((b) => b.textContent.replace(/\s+/g, " ").trim()), "Owned Curta Type II");
     await own.focus();
     await page.keyboard.press("Space");
     await settle(page);

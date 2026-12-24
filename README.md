@@ -1,0 +1,71 @@
+# Calculator Collection
+
+A small, private, installable web app for an Android phone that keeps track of which calculators you own and which you want. Its catalogue has 5,589 models: Casio, Texas Instruments, HP, Sharp, Canon and Sinclair from the CALCUSEUM listing, plus the Curta Type I and II added by hand.
+
+It has no backend, no account and no analytics. Your collection stays in the browser on your phone.
+
+## Features
+
+- An overview of owned and wishlist counts, and owned models per brand.
+- One tap to mark a model **Owned** or **Wish**. A second tap removes the mark, and marking a wished model as owned moves it off the wishlist.
+- Search by model, product number, alternative name or brand. Search ignores letter case, accents and punctuation, so `fx-82`, `FX 82` and `fx82` find the same model, and `ti 30` finds the TI-30 first.
+- Filters for owned, wishlist, brand, type (pocket, desktop, credit card and so on) and decade. Sort by brand and model, model, oldest first or newest first.
+- Wishlist items show ready-made **Marktplaats** and **eBay** searches. A link opens the marketplace's website; the app itself sends nothing.
+- Each calcuseum model links to its calcuseum page.
+- Copy the wishlist as text.
+- Backup: export to JSON (share sheet or download), import with validation and a choice of *merge* or *replace*, and clear with confirmation.
+- Installable from Chrome as an app with its own icon, and it starts without a network once installed.
+- Light and dark mode, 44 px touch targets, and screen-reader labels.
+
+## Files
+
+```text
+index.html               the application, with the catalogue embedded
+sw.js                    service worker: offline start and updates
+manifest.webmanifest     app name, icons, standalone display
+icon-192.png, icon-512.png
+data/                    generated catalogue and report, source manifest, hand-added entries
+scripts/                 fetch, catalogue and icon generators (Python standard library)
+tests/                   data and static tests (Python), browser tests (Node + Playwright)
+docs/                    architecture, validation, Android installation guide
+DATA-SOURCES.md          provenance and terms of the catalogue data
+```
+
+Deploy these five files together: `index.html`, `sw.js`, `manifest.webmanifest`, `icon-192.png` and `icon-512.png`.
+
+## Run locally
+
+```sh
+python -m http.server 8000
+```
+
+Open <http://localhost:8000/>. The service worker also runs on `localhost`.
+
+## Host and install
+
+Host the five files on any static HTTPS host and keep the address the same, because the collection is stored per web address. Step-by-step instructions for GitHub Pages and for installing on Android are in [docs/INSTALL-ANDROID.md](docs/INSTALL-ANDROID.md). Read [DATA-SOURCES.md](DATA-SOURCES.md) before you publish: the catalogue comes from calcuseum.com, which publishes no licence.
+
+## Update the catalogue
+
+1. Run `python -I scripts/fetch-calcuseum.py`. It downloads four listing pages and updates `data/source-manifest.json`.
+2. Review the change in `data/source-manifest.json`, then run `python -I scripts/generate-catalogue.py`. It rebuilds `data/catalogue.json`, embeds it in `index.html`, recomputes the Content Security Policy hashes and gives `sw.js` a new version.
+3. Run the tests below.
+
+Existing collections are kept. A model that disappears from the catalogue stays stored, but it is not counted.
+
+Run `generate-catalogue.py` after **any** change to the inline script or style, the manifest or the icons. Otherwise the CSP blocks the changed code, or installed apps keep the old version. The tests check this.
+
+## Tests
+
+```sh
+python -I -m unittest discover -s tests -p "test_*.py"    # data and static checks
+cd tests && npm ci --ignore-scripts && npm test            # browser tests (Chromium, playwright-core 1.57.0)
+```
+
+The browser tests need the matching Playwright Chromium build installed locally (`npx playwright-core install chromium`). They start a loopback server and make no network requests.
+
+## Known limitations
+
+- Data lives only in this browser on this phone, for this address. Android or Chrome can delete website data, so export backups regularly.
+- Calcuseum covers vintage and classic electronic calculators well, but many recent models are missing, for example the Casio fx-CG50, TI-84 Plus CE, TI-Nspire and HP Prime.
+- Nothing has been tested on a physical Android phone yet. See [docs/VALIDATION.md](docs/VALIDATION.md).

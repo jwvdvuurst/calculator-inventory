@@ -1,0 +1,27 @@
+{
+  "note": "Models that are not in the calcuseum listings (which cover electronic calculators). Year is the year of introduction, as in calcuseum.",
+  "entries": [
+    {
+      "id": "m-curta-1",
+      "b": "curta",
+      "m": "Curta Type I",
+      "k": "Curta I",
+      "y": 1948,
+      "t": "1948",
+      "f": "Mechanical",
+      "g": ["Pocket", "Hand-cranked"],
+      "src": "https://en.wikipedia.org/wiki/Curta"
+    },
+    {
+      "id": "m-curta-2",
+      "b": "curta",
+      "m": "Curta Type II",
+      "k": "Curta II",
+      "y": 1954,
+      "t": "1954",
+      "f": "Mechanical",
+      "g": ["Pocket", "Hand-cranked"],
+      "src": "https://en.wikipedia.org/wiki/Curta"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "source": "CALCUSEUM, Vintage Electronic Calculators (https://www.calcuseum.com)",
+  "retrieved": "2026-12-24",
+  "files": [
+    {
+      "file": "CALCUSEUM_Listing_C_Calcs.htm",
+      "url": "https://www.calcuseum.com/LISTINGS/CALCUSEUM_Listing_C_Calcs.htm",
+      "bytes": 1731772,
+      "sha256": "1ad3d87ee9ec21b800cffe17051dd71cea5fc5c8d88942b874e92ca156be26de"
+    },
+    {
+      "file": "CALCUSEUM_Listing_H_Calcs.htm",
+      "url": "https://www.calcuseum.com/LISTINGS/CALCUSEUM_Listing_H_Calcs.htm",
+      "bytes": 212135,
+      "sha256": "b808400c10647c270a439b9423250c2e610d5f8e054b0b837262e7433e96a4ae"
+    },
+    {
+      "file": "CALCUSEUM_Listing_S_Calcs.htm",
+      "url": "https://www.calcuseum.com/LISTINGS/CALCUSEUM_Listing_S_Calcs.htm",
+      "bytes": 1318765,
+      "sha256": "97dc8db98b69d1eaf10ba28b31a14e1c3958310153df47a0a5525ddf7b72ccdc"
+    },
+    {
+      "file": "CALCUSEUM_Listing_T_Calcs.htm",
+      "url": "https://www.calcuseum.com/LISTINGS/CALCUSEUM_Listing_T_Calcs.htm",
+      "bytes": 687309,
+      "sha256": "dadc040006a37693bd042b35f41cbdde9be149853079cb27725543a8a42d292e"
+    }
+  ]
+}

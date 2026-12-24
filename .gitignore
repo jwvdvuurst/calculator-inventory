@@ -1,0 +1,5 @@
+# Downloaded calcuseum pages: provenance is in data/source-manifest.json; not redistributed.
+data/source/
+tests/node_modules/
+__pycache__/
+*.pyc

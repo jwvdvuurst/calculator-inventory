@@ -1,0 +1,494 @@
+// Browser tests for the app in Chromium (the engine of Chrome on Android), with playwright-core pinned.
+// Run from tests/: npm test   (requires the locally installed Playwright Chromium build for 1.57.0)
+"use strict";
+
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright-core");
+
+const ROOT = path.resolve(__dirname, "..");
+const KEY = "calcinv.collection.v1";
+const FILES = {
+    "/": ["index.html", "text/html; charset=utf-8"],
+    "/index.html": ["index.html", "text/html; charset=utf-8"],
+    "/sw.js": ["sw.js", "text/javascript; charset=utf-8"],
+    "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
+    "/icon-192.png": ["icon-192.png", "image/png"],
+    "/icon-512.png": ["icon-512.png", "image/png"]
+};
+const PHONE = { width: 412, height: 915 };
+let server, baseUrl, browser, total;
+
+before(async () => {
+    server = http.createServer((req, res) => {
+        const entry = FILES[req.url.split("?")[0]];
+        if (!entry) { res.writeHead(404); res.end(); return; }
+        res.writeHead(200, { "Content-Type": entry[1], "Cache-Control": "no-cache" });
+        res.end(fs.readFileSync(path.join(ROOT, entry[0])));
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    baseUrl = `http://127.0.0.1:${server.address().port}/`;
+    browser = await chromium.launch();
+    total = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "catalogue.json"), "utf8")).calculators.length;
+});
+after(async () => {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+});
+
+/** Open the app in a fresh context; collects page errors, console errors (including CSP) and foreign requests. */
+async function open(options = {}) {
+    const context = await browser.newContext({
+        viewport: options.viewport || PHONE, isMobile: options.isMobile !== false, hasTouch: true,
+        colorScheme: options.colorScheme || "light", acceptDownloads: true,
+        serviceWorkers: options.serviceWorkers || "block"
+    });
+    if (options.init) { await context.addInitScript(options.init.script, options.init.arg); }
+    const problems = [];
+    context.on("request", (r) => {
+        const url = r.url();
+        if (url.startsWith("data:") || url.startsWith("blob:")) { return; }
+        if (!url.startsWith(baseUrl) || !FILES["/" + url.slice(baseUrl.length).split("?")[0]]) { problems.push("request: " + url); }
+    });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
+    page.on("console", (m) => { if (m.type() === "error") { problems.push("console: " + m.text()); } });
+    page.on("dialog", (d) => (options.dialog ? options.dialog(d) : d.accept()));
+    await page.goto(options.url || baseUrl);
+    await page.waitForSelector("#list li");
+    return { context, page, problems };
+}
+
+const settle = (page) => page.waitForFunction(() => window.CALCINV.state().saving === 0);
+const stored = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY);
+const stats = (page) => page.evaluate(() => ({
+    owned: document.getElementById("stat-owned").textContent,
+    wish: document.getElementById("stat-wish").textContent,
+    total: document.getElementById("stat-total").textContent
+}));
+const shownIds = (page) => page.$$eval("#list li button.own", (b) => b.map((x) => x.dataset.id));
+const button = (page, id, kind) => page.locator(`#list button.${kind}[data-id="${id}"]`);
+
+async function search(page, text) {
+    await page.fill("#q", text);
+    await page.waitForFunction((t) => window.CALCINV.state().query.text === t, text);
+}
+async function firstTitle(page) {
+    return page.locator("#list li .name").first().textContent();
+}
+async function idOf(page, title) {
+    return page.evaluate((t) => window.CALCINV.state().catalogue.calculators.find((c) => c.title === t).id, title);
+}
+async function assertClean(problems) {
+    assert.deepEqual(problems, [], problems.join("\n"));
+}
+
+test("starts empty with the full catalogue, the first page of rows and no foreign requests", async () => {
+    const { context, page, problems } = await open();
+    assert.equal(await page.title(), "Calculator Collection");
+    assert.deepEqual(await stats(page), { owned: "0", wish: "0", total: total.toLocaleString("en-GB") });
+    assert.equal(await page.locator("#list li").count(), 100);
+    assert.match(await page.locator("#more").textContent(), /Show 100 more/);
+    await page.click("#more");
+    assert.equal(await page.locator("#list li").count(), 200);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("owned and wish toggles save, switch and clear; wish shows marketplace links", async () => {
+    const { context, page, problems } = await open();
+    await search(page, "HP 41C");
+    assert.equal(await firstTitle(page), "HP 41C");
+    const id = await idOf(page, "HP 41C");
+    await button(page, id, "own").click();
+    await settle(page);
+    assert.deepEqual((await stored(page)).items, { [id]: "owned" });
+    assert.equal(await button(page, id, "own").getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await stats(page), { owned: "1", wish: "0", total: total.toLocaleString("en-GB") });
+    assert.match(await page.textContent("#stat-brands"), /HP 1/);
+
+    await button(page, id, "wish").click(); // owned -> wish
+    await settle(page);
+    assert.deepEqual((await stored(page)).items, { [id]: "wish" });
+    const links = await page.$$eval(`#list li:first-child .links a`, (as) => as.map((a) => [a.textContent, a.href, a.target, a.rel]));
+    assert.ok(links.some((l) => l[1] === "https://www.marktplaats.nl/q/HP%2041C/"), JSON.stringify(links));
+    assert.ok(links.some((l) => l[1] === "https://www.ebay.com/sch/i.html?_nkw=HP%2041C"));
+    assert.ok(links.some((l) => l[1] === `https://www.calcuseum.com/SCRAPBOOK/BONUS/${id}/1.htm`));
+    assert.ok(links.every((l) => l[2] === "_blank" && l[3] === "noopener noreferrer"));
+
+    await button(page, id, "wish").click(); // wish -> none
+    await settle(page);
+    assert.deepEqual((await stored(page)).items, {});
+    assert.equal(await page.locator("#list li:first-child p.links").last().isHidden(), true);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("marketplace search text drops version suffixes and prefixes TI numbers", async () => {
+    const { context, page } = await open();
+    const texts = await page.evaluate(() => {
+        const C = window.CALCINV.Catalogue;
+        const all = window.CALCINV.state().catalogue.calculators;
+        const find = (t) => all.find((c) => c.title === t);
+        return [C.searchText(find("Texas Instruments 30 (version-1)")), C.searchText(find("Curta Curta Type II")),
+                C.searchText(find("Sinclair Cambridge (version-3)"))];
+    });
+    assert.deepEqual(texts, ["TI-30", "Curta Type II", "Sinclair Cambridge"]);
+    await context.close();
+});
+
+test("persists after reload and in a new page", async () => {
+    const { context, page } = await open();
+    await search(page, "curta");
+    const ids = await shownIds(page);
+    assert.deepEqual(ids.sort(), ["m-curta-1", "m-curta-2"]);
+    await button(page, "m-curta-1", "own").click();
+    await button(page, "m-curta-2", "wish").click();
+    await settle(page);
+    await page.reload();
+    await page.waitForSelector("#list li");
+    assert.deepEqual(await stats(page), { owned: "1", wish: "1", total: total.toLocaleString("en-GB") });
+    const second = await context.newPage();
+    await second.goto(baseUrl);
+    await second.waitForSelector("#list li");
+    await second.check('input[name="status"][value="wish"]', { force: true });
+    assert.deepEqual(await shownIds(second), ["m-curta-2"]);
+    await context.close();
+});
+
+test("search matches punctuation-free, multi-word, brand aliases and AKA names, quickly", async () => {
+    const { context, page, problems } = await open();
+    await search(page, "fx-82");
+    assert.equal(await firstTitle(page), "Casio FX82");
+    await search(page, "hewlett 12c");
+    assert.equal(await firstTitle(page), "HP 12C");
+    await search(page, "oxford 100");
+    assert.equal(await firstTitle(page), "Sinclair 100");
+    for (const text of ["ti 30", "TI-30", "texas instruments 30"]) {
+        await search(page, text);
+        assert.match(await firstTitle(page), /^Texas Instruments 30 \(version-1\)$/, text);
+    }
+    await search(page, "college"); // without the accent
+    assert.ok((await page.$$eval("#list li .name", (n) => n.map((x) => x.textContent))).some((x) => x === "Casio FX92 Coll\u00e9ge")); // calcuseum spells it with é
+    await search(page, "zzzz-no-such-calculator");
+    assert.equal(await page.locator("#list li").count(), 0);
+    assert.equal(await page.isVisible("#empty"), true);
+    const ms = await page.evaluate(() => {
+        const s = window.CALCINV.state();
+        const t0 = performance.now();
+        for (let i = 0; i < 10; i += 1) { window.CALCINV.Query.run(s.catalogue.calculators, s.collection.items, { text: "sharp el 5", sort: "brand" }); }
+        return (performance.now() - t0) / 10;
+    });
+    assert.ok(ms < 60, `search took ${ms} ms`);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("filters by brand, type and decade; sorts by year with unknown years last", async () => {
+    const { context, page } = await open();
+    await page.selectOption("#brand", "sinclair");
+    await page.waitForFunction(() => document.getElementById("result-count").textContent === "47 calculators");
+    await page.selectOption("#decade", "1970");
+    await page.selectOption("#sort", "year-asc");
+    const years = await page.evaluate(() => window.CALCINV.state().catalogue && Array.from(document.querySelectorAll("#list li button.own"))
+        .map((b) => window.CALCINV.state().catalogue.byId.get(b.dataset.id).year));
+    assert.ok(years.length > 30 && years.every((y) => y >= 1970 && y < 1980), JSON.stringify(years));
+    assert.deepEqual(years, [...years].sort((a, b) => a - b));
+    await page.selectOption("#decade", "");
+    await page.selectOption("#brand", "");
+    await page.selectOption("#form", "Credit Card");
+    await page.selectOption("#sort", "year-desc");
+    const rows = await page.evaluate(() => window.CALCINV.Query.run(window.CALCINV.state().catalogue.calculators,
+        window.CALCINV.state().collection.items, { form: "Credit Card", sort: "year-desc" }).map((c) => c.year));
+    const known = rows.filter((y) => y !== null);
+    assert.deepEqual(known, [...known].sort((a, b) => b - a));
+    assert.ok(rows.indexOf(null) === -1 || rows.slice(rows.indexOf(null)).every((y) => y === null), "unknown years last");
+    await context.close();
+});
+
+test("copy wishlist copies titles; empty wishlist says so", async () => {
+    const { context, page, problems } = await open();
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseUrl });
+    await page.click("#copy-wishlist");
+    assert.match(await page.textContent('[data-banner="copy"]'), /empty/);
+    await search(page, "curta");
+    await button(page, "m-curta-2", "wish").click();
+    await settle(page);
+    await page.click("#copy-wishlist");
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "Curta Curta Type II (1954)");
+    await assertClean(problems);
+    await context.close();
+});
+
+async function exportFile(page) {
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#export-download")]);
+    return JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+}
+
+async function importText(page, text, name = "backup.json") {
+    await page.setInputFiles("#import-file", { name, mimeType: "application/json", buffer: Buffer.from(text) });
+}
+
+test("export, then import with merge (owned wins) and replace", async () => {
+    const { context, page, problems } = await open();
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    const backup = await exportFile(page);
+    assert.equal(backup.app, "calculator-inventory");
+    assert.equal(backup.schemaVersion, 1);
+    assert.deepEqual(backup.items, { "m-curta-1": "owned" });
+
+    // Current: curta-1 owned. Import: curta-1 wish, curta-2 wish.
+    await importText(page, JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { "m-curta-1": "wish", "m-curta-2": "wish" } }));
+    await page.waitForSelector("#import-review:not([hidden])");
+    await page.click("#import-merge");
+    await settle(page);
+    assert.deepEqual((await stored(page)).items, { "m-curta-1": "owned", "m-curta-2": "wish" });
+
+    await importText(page, JSON.stringify(backup));
+    await page.waitForSelector("#import-review:not([hidden])");
+    assert.match(await page.textContent("#import-summary"), /1 current mark\(s\) are removed/);
+    await page.click("#import-replace");
+    await settle(page);
+    assert.deepEqual((await stored(page)).items, { "m-curta-1": "owned" });
+    await assertClean(problems);
+    await context.close();
+});
+
+test("replace and clear ask for confirmation and do nothing when declined", async () => {
+    let answer = false;
+    const { context, page } = await open({ dialog: (d) => (answer ? d.accept() : d.dismiss()) });
+    await search(page, "curta");
+    answer = true;
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    answer = false;
+    await page.click("#reset");
+    await importText(page, JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: {} }));
+    await page.waitForSelector("#import-review:not([hidden])");
+    await page.click("#import-replace");
+    await page.waitForTimeout(100);
+    assert.deepEqual((await stored(page)).items, { "m-curta-1": "owned" });
+    answer = true;
+    await page.click("#reset");
+    await settle(page);
+    assert.deepEqual((await stored(page)).items, {});
+    await context.close();
+});
+
+test("invalid imports are rejected and change nothing", async () => {
+    const { context, page, problems } = await open();
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    const before = JSON.stringify(await stored(page));
+    let deep = "1"; for (let i = 0; i < 5000; i += 1) { deep = "[" + deep + "]"; }
+    const cases = [
+        ["{not json", /not valid JSON/],
+        [JSON.stringify({ app: "calculator-inventory", schemaVersion: 99, items: {} }), /newer version/],
+        [JSON.stringify({ app: "calculator-inventory", items: {} }), /schema version/],
+        [JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { "m-curta-1": true } }), /Invalid identifiers/],
+        [JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { "<img src=x onerror=alert(1)>": "owned" } }), /Invalid identifiers/],
+        ['{"app":"calculator-inventory","schemaVersion":1,"items":{"__proto__":"owned"}}', /Invalid identifiers/],
+        [JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { "m-x\u202e": "owned" } }), /Invalid identifiers or values: m-x(?!\u202e)/],
+        [JSON.stringify({ app: "dmc25-inventory", schemaVersion: 1, owned: {} }), /not a backup of this app/],
+        [JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { x: deep } }), /./],
+        ["x".repeat(1024 * 1024 + 10), /too large/]
+    ];
+    for (const [text, pattern] of cases) {
+        await importText(page, text);
+        await page.waitForSelector('[data-banner="import"]');
+        assert.match(await page.textContent('[data-banner="import"]'), pattern);
+        assert.match(await page.textContent('[data-banner="import"]'), /has not changed/);
+        assert.equal(JSON.stringify(await stored(page)), before);
+        await page.evaluate(() => document.querySelector('[data-banner="import"]').remove());
+    }
+    assert.equal(await page.isHidden("#import-review"), true);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("corrupted storage is copied aside once and the app continues", async () => {
+    const init = { script: (k) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(k, "{broken"); } }, arg: KEY };
+    const { context, page } = await open({ init });
+    assert.match(await page.textContent('[data-banner="stored"]'), /damaged/);
+    const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes(".damaged.")));
+    assert.equal(keys.length, 1);
+    assert.equal(await page.isVisible("#recovery"), true);
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    assert.deepEqual((await stored(page)).items, { "m-curta-1": "owned" });
+    await context.close();
+});
+
+test("one bad stored entry is skipped, the rest kept, the original copied aside", async () => {
+    const init = { script: (k) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1");
+        localStorage.setItem(k, JSON.stringify({ schemaVersion: 1, items: { "m-curta-1": "owned", "bad id": "owned", "m-curta-2": "maybe" } })); } }, arg: KEY };
+    const { context, page } = await open({ init });
+    assert.match(await page.textContent('[data-banner="stored"]'), /2 invalid entries/);
+    assert.deepEqual(await stats(page), { owned: "1", wish: "0", total: total.toLocaleString("en-GB") });
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes(".damaged.")).length), 1);
+    await context.close();
+});
+
+test("data from a newer schema is never overwritten; it can be set aside", async () => {
+    const newer = JSON.stringify({ schemaVersion: 2, items: { "m-curta-1": "owned" }, extra: true });
+    const init = { script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); } }, arg: [KEY, newer] };
+    const { context, page } = await open({ init });
+    assert.match(await page.textContent('[data-banner="stored"]'), /newer version/);
+    await search(page, "curta");
+    await button(page, "m-curta-2", "wish").click();
+    await settle(page);
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), KEY), newer);
+    assert.match(await page.textContent("#storage-status"), /Saving is off/);
+    await page.click('[data-banner="stored"] button:has-text("Set this data aside")');
+    await settle(page);
+    assert.deepEqual((await stored(page)).items, { "m-curta-2": "wish" });
+    const copies = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes(".damaged.")).map((k) => localStorage.getItem(k)));
+    assert.deepEqual(copies, [newer]);
+    await context.close();
+});
+
+test("schema migration from the hypothetical version 0 (array of owned ids)", async () => {
+    const init = { script: (k) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(k, JSON.stringify(["m-curta-1", "99999"])); } }, arg: KEY };
+    const { context, page } = await open({ init });
+    assert.deepEqual(await stats(page), { owned: "1", wish: "0", total: total.toLocaleString("en-GB") });
+    assert.match(await page.textContent("#stat-unknown"), /1 stored entry is not in this catalogue/);
+    await search(page, "curta");
+    await button(page, "m-curta-2", "own").click();
+    await settle(page);
+    assert.deepEqual((await stored(page)).items, { "99999": "owned", "m-curta-1": "owned", "m-curta-2": "owned" });
+    await context.close();
+});
+
+test("unavailable storage shows a permanent warning and the app still works in memory", async () => {
+    const init = { script: () => { Object.defineProperty(window, "localStorage", { get() { throw new Error("blocked"); } }); } };
+    const { context, page } = await open({ init });
+    assert.match(await page.textContent('[data-banner="save"]'), /not possible/);
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    assert.equal((await stats(page)).owned, "1");
+    await context.close();
+});
+
+test("two tabs: a change in one appears in the other and unsaved changes are kept", async () => {
+    const { context, page } = await open();
+    const other = await context.newPage();
+    await other.goto(baseUrl);
+    await other.waitForSelector("#list li");
+    await search(page, "curta");
+    await search(other, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    await other.waitForFunction(() => document.getElementById("stat-owned").textContent === "1");
+    assert.equal(await button(other, "m-curta-1", "own").getAttribute("aria-pressed"), "true");
+    await button(other, "m-curta-2", "wish").click();
+    await settle(other);
+    await page.waitForFunction(() => document.getElementById("stat-wish").textContent === "1");
+    assert.deepEqual((await stored(page)).items, { "m-curta-1": "owned", "m-curta-2": "wish" });
+    await context.close();
+});
+
+test("rapid taps in two tabs are all kept (saves are serialised with Web Locks)", async () => {
+    const { context, page } = await open();
+    const other = await context.newPage();
+    await other.goto(baseUrl);
+    await other.waitForSelector("#list li");
+    const ids = await page.evaluate(() => window.CALCINV.state().catalogue.calculators.slice(0, 20).map((c) => c.id));
+    await Promise.all([
+        page.evaluate((list) => { list.slice(0, 10).forEach((id) => document.querySelector(`button.own[data-id="${id}"]`).click()); }, ids),
+        other.evaluate((list) => { list.slice(10).forEach((id) => document.querySelector(`button.wish[data-id="${id}"]`).click()); }, ids)
+    ]);
+    await settle(page);
+    await settle(other);
+    const items = (await stored(page)).items;
+    assert.equal(Object.keys(items).length, 20, JSON.stringify(items));
+    await context.close();
+});
+
+test("service worker installs, and the app starts offline after a reload", async () => {
+    const { context, page, problems } = await open({ serviceWorkers: "allow" });
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 }).catch(() => page.reload());
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    const keys = await page.evaluate(() => caches.keys());
+    assert.equal(keys.length, 1);
+    assert.match(keys[0], /^calcinv-[0-9a-f]{16}$/);
+    await context.setOffline(true);
+    await page.reload();
+    await page.waitForSelector("#list li");
+    assert.equal(await page.title(), "Calculator Collection");
+    await context.setOffline(false);
+    assert.deepEqual(problems.filter((p) => !p.includes("ERR_INTERNET_DISCONNECTED")), []);
+    assert.equal(await page.locator('[data-banner="update"]').count(), 0, "no update notice on first install");
+    await context.close();
+});
+
+for (const viewport of [{ width: 320, height: 640 }, { width: 360, height: 780 }, PHONE, { width: 915, height: 412 }, { width: 1280, height: 800 }]) {
+    test(`layout at ${viewport.width}x${viewport.height}: no horizontal scroll, 44 px targets, 16 px inputs`, async () => {
+        const { context, page } = await open({ viewport, isMobile: viewport.width < 1000 });
+        await search(page, "curta");
+        await button(page, "m-curta-2", "wish").click();
+        await settle(page);
+        await search(page, "");
+        const result = await page.evaluate(() => {
+            const small = [];
+            document.querySelectorAll("button, select, input[type=search], .segmented span, .links a, .nav-link").forEach((node) => {
+                const r = node.getBoundingClientRect();
+                if (r.width === 0 && r.height === 0) { return; }
+                if (r.height < 44 || (node.tagName !== "A" && r.width < 44)) { small.push(node.id || node.className || node.textContent.slice(0, 20)); }
+            });
+            const fonts = Array.from(document.querySelectorAll("input[type=search], input[type=file], select, textarea")).map((n) => parseFloat(getComputedStyle(n).fontSize));
+            return { scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth, small, minFont: Math.min(...fonts) };
+        });
+        assert.equal(result.scroll, 0);
+        assert.deepEqual(result.small, []);
+        assert.ok(result.minFont >= 16);
+        await context.close();
+    });
+}
+
+test("keyboard operation and accessible names", async () => {
+    const { context, page } = await open({ isMobile: false });
+    await search(page, "curta type ii");
+    const own = button(page, "m-curta-2", "own");
+    assert.equal(await own.evaluate((b) => b.textContent.replace(/\s+/g, " ").trim()), "Owned Curta Curta Type II");
+    await own.focus();
+    await page.keyboard.press("Space");
+    await settle(page);
+    assert.equal(await own.getAttribute("aria-pressed"), "true");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.className), "wish");
+    await page.keyboard.press("Enter");
+    await settle(page);
+    assert.deepEqual((await stored(page)).items, { "m-curta-2": "wish" });
+    await context.close();
+});
+
+for (const colorScheme of ["light", "dark"]) {
+    test(`text contrast is at least 4.5:1 in ${colorScheme} mode`, async () => {
+        const { context, page } = await open({ colorScheme });
+        await search(page, "curta");
+        await button(page, "m-curta-1", "own").click();
+        await button(page, "m-curta-2", "wish").click();
+        await settle(page);
+        const ratios = await page.evaluate(() => {
+            const rgb = (s) => s.match(/[\d.]+/g).slice(0, 3).map(Number);
+            const lum = (c) => { const v = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+            const opaque = (b) => { const v = b.match(/[\d.]+/g); return v && (v.length < 4 || Number(v[3]) > 0); };
+            const bgOf = (n) => { while (n) { const b = getComputedStyle(n).backgroundColor; if (opaque(b)) { return b; } n = n.parentElement; } return "rgb(255,255,255)"; };
+            return Array.from(document.querySelectorAll(".name, .meta, .links a, .toggles button, #result-count, .note, h1"))
+                .filter((n) => n.getClientRects().length)
+                .map((n) => { const a = lum(rgb(getComputedStyle(n).color)), b = lum(rgb(bgOf(n))); return [n.className || n.tagName, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)]; });
+        });
+        const low = ratios.filter((r) => r[1] < 4.5);
+        assert.deepEqual(low, []);
+        await context.close();
+    });
+}

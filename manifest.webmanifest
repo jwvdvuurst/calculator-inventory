@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Calculator Collection",
+  "short_name": "Calculators",
+  "description": "Personal inventory and wishlist of Casio, TI, HP, Sharp, Canon, Sinclair and Curta calculators. No account; data stays on this device.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f3ee",
+  "theme_color": "#1f5c70",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

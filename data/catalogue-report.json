@@ -1,0 +1,23 @@
+{
+  "rows": 10333,
+  "selected": 5589,
+  "yearUnknown": 1717,
+  "yearRejected": [],
+  "excludedPrefixes": {
+    "CANON_perips": 1,
+    "CASIO_watches": 106,
+    "HP_watches": 4,
+    "SINCLAIR_watches": 1,
+    "TEXAS INSTRUMENTS_pacs": 21
+  },
+  "catalogueVersion": "2026-12-24.990cf06",
+  "brands": {
+    "canon": 928,
+    "casio": 2045,
+    "curta": 2,
+    "hp": 120,
+    "sharp": 1754,
+    "sinclair": 47,
+    "ti": 693
+  }
+}

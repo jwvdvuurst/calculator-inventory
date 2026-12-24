@@ -1,0 +1,114 @@
+# Validation
+
+This file records what was checked, how, and what was **not** checked. The statuses are **pass**, **fail**, **blocked**, **not-run** and **not-applicable**.
+
+State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
+
+## Summary
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Catalogue generation (checksums, validation, minimum counts per brand) | 5,589 calculators: 5,587 from calcuseum plus 2 Curta | pass |
+| Data, static and generator tests (`tests/test_catalogue.py`) | 20/20 | pass |
+| Browser tests, Chromium with an Android-sized touch viewport (`tests/app.test.js`) | 34/34, in two consecutive full runs | pass |
+| Independent verifier review of `c0a0b73` | accept-with-fixes; findings fixed in `7f5425a` | pass |
+| Adversarial review of `c0a0b73` | accept-with-fixes; findings fixed in `7f5425a` | pass |
+| Re-review of `7f5425a` by the reviewers | not done | not-run |
+| Physical Android phone, real Chrome, TalkBack | not available | not-run |
+
+Chromium in Playwright uses the same engine as Chrome on Android, but it runs on a desktop with a simulated phone viewport and touch input. Passing tests there do not prove behaviour on a phone. See [Not verified](#not-verified).
+
+## How to reproduce
+
+```sh
+python -I scripts/fetch-calcuseum.py        # only to refresh; otherwise use the downloaded pages
+python -I scripts/generate-catalogue.py
+python -I -m unittest discover -s tests -p "test_*.py"
+cd tests && npm ci --ignore-scripts && npm test
+```
+
+## Requirements traceability
+
+| Requirement | Evidence |
+| --- | --- |
+| Installable Android app, no backend or account, data on the device | The manifest is checked by `test_manifest`. The verifier confirmed it with Chrome DevTools (`Page.getInstallabilityErrors` gave `[]`). The browser tests fail on any request other than the five app files. |
+| Starts offline after installation; updates arrive | `service worker installs, and the app starts offline…`; `under a subpath: offline start, then an update is announced…`, which also rejects a half-finished deploy; `if something else clears the cache…` |
+| Catalogue: Casio, TI, HP, Sharp, Canon, Sinclair, plus Curta I and II | `test_brand_counts`, `test_curta_entries`, `test_known_models_present`, `test_excluded_lines`. The verifier reproduced every record from the source pages with an independent parser: 0 mismatches. |
+| Re-scraped with a repeatable, pinned generator | `test_provenance_recorded`; the generator checks the SHA-256 of every downloaded page against `data/source-manifest.json` |
+| Generator treats source text as untrusted | `GeneratorTests` (markup, bidi and zero-width characters, tags, year parsing) |
+| Owned and wishlist marks; Marktplaats and eBay search links | `owned and wish toggles…`, `marketplace search text…` |
+| Search, filters, sorting | `search matches punctuation-free…`, which includes a query only the punctuation-free match can find; `filters by brand, type and decade…` |
+| Export; import with merge or replace; clear with confirmation | `export, then import with merge (owned wins) and replace`, `replace and clear ask for confirmation…`, `merging cannot grow the collection past the limit…` |
+| Invalid imports change nothing | `invalid imports are rejected…`: malformed JSON, newer or missing schema, wrong types, markup, `__proto__`, bidi characters, duplicate keys after trimming, another app's backup, deep nesting, an oversized file, and a stale error cleared by the next file |
+| No silent data loss | `damaged storage at start…`, `one bad stored entry…`, `data from a newer schema…`, `schema migration…`, `unavailable storage…`, `two tabs…`, `rapid taps in two tabs…` (Web Locks), `without Web Locks, simultaneous taps…` |
+| Mobile layout | No horizontal scroll, touch targets of at least 44 px and input text of at least 16 px at 320×568, 360×780, 375×667, 390×844, 412×915, 430×932, 915×412, 844×390 and 1280×800 |
+| Accessibility | `keyboard operation and accessible names`; text contrast of at least 4.5:1 in light and dark mode |
+| Content Security Policy | `test_csp_hashes_match_inline_code`, `test_no_remote_resources`, `test_no_dynamic_code_or_html_injection`, `test_no_inline_style_attributes_or_handlers`. The browser tests fail on any console error, which includes CSP violations. |
+| Deployed files stay in step | `test_service_worker_version_is_current`: the version in `sw.js` and in `index.html` matches the current files. It fails when the generator was not run (checked by changing one character of the style). |
+
+## Reviews
+
+### Independent verifier (`c0a0b73`)
+
+Verdict: accept-with-fixes. It ran both test suites, reproduced the catalogue independently, checked installability, and checked subpath hosting and the update path by hand.
+
+| Finding | Severity | Fix | Status |
+| --- | --- | --- | --- |
+| V1: VALIDATION.md and the on-device checklist were missing | medium | this file | fixed |
+| V2: no automated test of the update path or of subpath hosting | medium | the "under a subpath" test | fixed |
+| V3: the search test could not detect broken punctuation-free matching | low | query `hp 41-c` | fixed; fails when that matching is removed |
+| V4: the layout viewports did not match the skill | low | added 375, 390, 430 and 844×390 | fixed |
+| V5: catalogue size and count wording | low | docs corrected | fixed |
+| V6: "/" in model names broke Marktplaats links | low | replaced with a space; tested | fixed |
+| V7: generator output depended on the run date | info | year limit taken from the retrieval date | fixed |
+| V8–V10 | info | no change needed (the "hewlett packard" string, back gesture, double download on install) | closed |
+
+### Adversarial review (`c0a0b73`)
+
+Verdict: accept-with-fixes. No script injection, CSP bypass or foreign request succeeded. It found one path to data loss and several hardening points.
+
+| Finding | Severity | Fix | Status |
+| --- | --- | --- | --- |
+| A1: two large merge imports could push storage past the limit; on reload it was treated as damaged, and the app continued empty | high | merge refused above 20,000 entries; stored data never declared damaged for its size; damaged data at start locks saving until the user chooses; saved copies download as importable files | fixed |
+| A2: once something else cleared the cache, offline start never recovered | medium | a cache miss is served from the network and refills the cache | fixed |
+| A3: a CDN could pair the new `sw.js` with the old `index.html` | medium | version stamp in `index.html`; install fetches `?v=VERSION` and requires a match | fixed (reasoned; tested on loopback, not on a real CDN) |
+| A4: without Web Locks, two tabs could lose marks | low | saved changes stay unconfirmed and are re-applied until a re-read confirms them | fixed |
+| A5: `" 12345 "` could override `"12345"` in one file | low | only canonical keys are accepted | fixed |
+| A6: an old import error stayed visible | low | cleared when a file is analysed successfully | fixed |
+| A7: the generator did not check tags, bidi characters or loose year digits | low | stricter validation; generator tests added | fixed |
+| A8: the origin is shared with other apps | info | scope-specific cache names; documented in ARCHITECTURE and INSTALL-ANDROID | fixed / documented |
+
+The tests for A1, A2, A3, A4, A5 and A6, and the update test, were each run against the app code of `c0a0b73`. All of them fail there, so they detect the old faults.
+
+The fixes have been tested but have **not** been re-reviewed by the reviewers.
+
+## Not verified
+
+These have **not** been tested. They need the Android phone.
+
+- Installing from Chrome on Android, the icon and standalone window (status: not-run; installability was checked only through Chrome DevTools on a desktop).
+- Starting offline on the phone after the app was closed (status: not-run).
+- An update arriving on the phone after a new deploy (status: not-run; tested on loopback only, with no real CDN in between).
+- The Android share sheet for export, and where downloads end up (status: not-run; only download was tested).
+- TalkBack (status: not-run).
+- The Android back gesture (status: not-run). The app is a single screen; "Manage" is an in-page anchor.
+- Opening the Marktplaats and eBay links from the installed app, and whether those sites accept the queries (status: not-run; only the URLs were checked).
+- Behaviour when Android or Chrome removes website data (status: not-run).
+- The catalogue's data quality beyond the source itself: calcuseum's own errors are carried over (status: not-applicable).
+
+## Manual Android acceptance checklist
+
+Use the phone that will run the app, in Chrome (not Incognito), with the app at its final web address.
+
+1. Open the address. Check that the title is "Calculator Collection" and the counters show 0 owned, 0 wishlist and 5,589 in the catalogue.
+2. Search `HP 41`, `fx-82`, `ti 30` and `curta`. The first result should be HP 41C (or 41CV), Casio FX82, TI 30 and a Curta.
+3. Tap **Owned** on two models and **Wish** on Curta Type II. Check the counters.
+4. Open Chrome's menu → **Install app**. Check the icon and the name "Calculators" on the home screen. Open the app from the icon: it should show the same marks.
+5. In the app, tap the **Marktplaats** and **eBay** links of the Curta Type II. Check that each opens a sensible search, then return to the app.
+6. Tap **Manage → Export collection**. Check that the share sheet opens and save the file (for example to Drive or Files).
+7. Remove one mark, import the saved file with **Merge**, and check that the mark is back.
+8. Turn on airplane mode, close the app completely (swipe it away), and open it from the icon. It should open with your marks.
+9. Turn the phone to landscape and check that nothing is cut off and there is no sideways scrolling.
+10. Turn on TalkBack. Check that each row reads the model name and that the Owned and Wish buttons say "Owned, <model>" and "Wish, <model>" with their on or off state.
+11. Use the back gesture after tapping **Manage**. It should return to the top of the list, not close the app unexpectedly.
+12. Note the phone model, the Android and Chrome versions, and the result of each step.

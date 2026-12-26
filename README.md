@@ -10,7 +10,8 @@ It has no backend, no account and no analytics. Your collection stays in the bro
 - One tap to mark a model **Owned** or **Wish**. A second tap removes the mark, and marking a wished model as owned moves it off the wishlist.
 - Search by model, product number, alternative name or brand. Search ignores letter case, accents and punctuation, so `fx-82`, `FX 82` and `fx82` find the same model, and `ti 30` finds the TI-30 first.
 - Filters for owned, wishlist, brand, type (pocket, desktop, credit card and so on) and decade. Sort by brand and model, model, oldest first or newest first.
-- Wishlist items show ready-made **Marktplaats** and **eBay** searches. A link opens the marketplace's website; the app itself sends nothing.
+- **Add a calculator** that is not in the catalogue: brand, model, and optionally year and type. A search with no results offers to add it, filled in from the search. Added calculators can be edited and deleted, appear in search, filters and counts, and are included in backups.
+- Wishlist items show ready-made **Marktplaats** and **eBay** searches: the model plus *rekenmachine* (Marktplaats) or *calculator* (eBay), and *vintage* when the model is more than 20 years old. A link opens the marketplace's website; the app itself sends nothing.
 - Each calcuseum model links to its calcuseum page.
 - Copy the wishlist as text.
 - Backup: export to JSON (share sheet or download), import with validation and a choice of *merge* or *replace*, and clear with confirmation.
@@ -67,5 +68,5 @@ The browser tests need the matching Playwright Chromium build installed locally 
 ## Known limitations
 
 - Data lives only in this browser on this phone, for this address. Android or Chrome can delete website data, so export backups regularly.
-- Calcuseum covers vintage and classic electronic calculators well, but many recent models are missing, for example the Casio fx-CG50, TI-84 Plus CE, TI-Nspire and HP Prime.
+- Calcuseum covers vintage and classic electronic calculators well, but many recent models are missing, for example the Casio fx-CG50, TI-84 Plus CE, TI-Nspire and HP Prime. Add those with **Add a calculator**.
 - Nothing has been tested on a physical Android phone yet. See [docs/VALIDATION.md](docs/VALIDATION.md).

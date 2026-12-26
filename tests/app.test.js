@@ -117,8 +117,8 @@ test("owned and wish toggles save, switch and clear; wish shows marketplace link
     await settle(page);
     assert.deepEqual((await stored(page)).items, { [id]: "wish" });
     const links = await page.$$eval(`#list li:first-child .links a`, (as) => as.map((a) => [a.textContent, a.href, a.target, a.rel]));
-    assert.ok(links.some((l) => l[1] === "https://www.marktplaats.nl/q/HP%2041C/"), JSON.stringify(links));
-    assert.ok(links.some((l) => l[1] === "https://www.ebay.com/sch/i.html?_nkw=HP%2041C"));
+    assert.ok(links.some((l) => l[1] === "https://www.marktplaats.nl/q/HP%2041C%20vintage%20rekenmachine/"), JSON.stringify(links));
+    assert.ok(links.some((l) => l[1] === "https://www.ebay.com/sch/i.html?_nkw=HP%2041C%20vintage%20calculator"));
     assert.ok(links.some((l) => l[1] === `https://www.calcuseum.com/SCRAPBOOK/BONUS/${id}/1.htm`));
     assert.ok(links.every((l) => l[2] === "_blank" && l[3] === "noopener noreferrer"));
 
@@ -140,6 +140,18 @@ test("marketplace search text drops version suffixes and prefixes TI numbers", a
                 C.searchText(find("Sinclair Cambridge (version-3)"))];
     });
     assert.deepEqual(texts, ["TI-30", "Curta Type II", "Sinclair Cambridge"]);
+    // "vintage" only when the year is known and more than 20 years ago; the site's own word for calculator.
+    const urls = await page.evaluate(() => {
+        const C = window.CALCINV.Catalogue;
+        const hp = window.CALCINV.state().catalogue.calculators.find((c) => c.title === "HP 41C"); // 1979
+        const noYear = Object.assign({}, hp, { year: null });
+        return [C.marketLinks(hp, 1999), C.marketLinks(hp, 2000), C.marketLinks(noYear, 2026)].map((l) => l.map((x) => x.url));
+    });
+    assert.deepEqual(urls, [
+        ["https://www.marktplaats.nl/q/HP%2041C%20rekenmachine/", "https://www.ebay.com/sch/i.html?_nkw=HP%2041C%20calculator"],
+        ["https://www.marktplaats.nl/q/HP%2041C%20vintage%20rekenmachine/", "https://www.ebay.com/sch/i.html?_nkw=HP%2041C%20vintage%20calculator"],
+        ["https://www.marktplaats.nl/q/HP%2041C%20rekenmachine/", "https://www.ebay.com/sch/i.html?_nkw=HP%2041C%20calculator"]
+    ]);
     const slashes = await page.evaluate(() => window.CALCINV.state().catalogue.calculators
         .filter((c) => c.model.includes("/")).map((c) => window.CALCINV.Catalogue.searchText(c)));
     assert.ok(slashes.length >= 3 && slashes.every((t) => !t.includes("/")), JSON.stringify(slashes));
@@ -249,8 +261,9 @@ test("export, then import with merge (owned wins) and replace", async () => {
     await settle(page);
     const backup = await exportFile(page);
     assert.equal(backup.app, "calculator-inventory");
-    assert.equal(backup.schemaVersion, 1);
+    assert.equal(backup.schemaVersion, 2);
     assert.deepEqual(backup.items, { "m-curta-1": "owned" });
+    assert.deepEqual(backup.custom, {});
 
     // Current: curta-1 owned. Import: curta-1 wish, curta-2 wish.
     await importText(page, JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { "m-curta-1": "wish", "m-curta-2": "wish" } }));
@@ -393,7 +406,7 @@ test("one bad stored entry is skipped, the rest kept, the original copied aside"
 });
 
 test("data from a newer schema is never overwritten; it can be set aside", async () => {
-    const newer = JSON.stringify({ schemaVersion: 2, items: { "m-curta-1": "owned" }, extra: true });
+    const newer = JSON.stringify({ schemaVersion: 3, items: { "m-curta-1": "owned" }, custom: {}, extra: true });
     const init = { script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); } }, arg: [KEY, newer] };
     const { context, page } = await open({ init });
     assert.match(await page.textContent('[data-banner="stored"]'), /newer version/);
@@ -555,6 +568,313 @@ test("under a subpath: offline start, then an update is announced and served aft
         overrides.clear();
     }
     assert.deepEqual(problems, []);
+    await context.close();
+});
+
+// ---------------------------------------------------------------------------
+// Calculators added by the user (schema version 2)
+// ---------------------------------------------------------------------------
+
+async function addCustom(page, fields, status) {
+    await page.waitForSelector("#custom-dialog[open]");
+    if (fields.brand !== undefined) { await page.fill("#custom-brand", fields.brand); }
+    if (fields.model !== undefined) { await page.fill("#custom-model", fields.model); }
+    if (fields.year !== undefined) { await page.fill("#custom-year", fields.year); }
+    if (fields.type !== undefined) { await page.fill("#custom-type", fields.type); }
+    if (status !== undefined) { await page.check(`input[name="custom-status"][value="${status}"]`, { force: true }); }
+    await page.click("#custom-save");
+}
+const customIds = async (page) => Object.keys((await stored(page)).custom);
+
+test("add a missing calculator: saved, listed, searchable, filterable, marked and counted", async () => {
+    const { context, page, problems } = await open();
+    await page.click("#add-custom");
+    await addCustom(page, { brand: "Commodore", model: "SR4148", year: "1976", type: "Pocket" }, "owned");
+    await settle(page);
+    const data = await stored(page);
+    assert.equal(data.schemaVersion, 2);
+    const [id] = Object.keys(data.custom);
+    assert.match(id, /^u-[a-z0-9]{6,24}$/);
+    assert.deepEqual(data.custom[id], { b: "Commodore", m: "SR4148", y: 1976, f: "Pocket" });
+    assert.deepEqual(data.items, { [id]: "owned" });
+    assert.equal(await page.isHidden("#custom-dialog"), true);
+    // Shown in the list, with the filters cleared and a search for it.
+    assert.equal(await page.inputValue("#q"), "Commodore SR4148");
+    assert.equal(await firstTitle(page), "Commodore SR4148");
+    assert.match(await page.locator("#list li .meta").first().textContent(), /1976 · Pocket · added by you/);
+    assert.equal(await button(page, id, "own").getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await stats(page), { owned: "1", wish: "0", total: (total + 1).toLocaleString("en-GB") });
+    assert.match(await page.textContent("#stat-brands"), /Commodore 1/);
+    assert.match(await page.textContent("#stat-added"), /1 calculator you added/);
+    // Its own brand appears in the brand filter; punctuation-free search finds it.
+    await search(page, "");
+    await page.selectOption("#brand", "x:commodore");
+    await page.waitForFunction(() => document.getElementById("result-count").textContent === "1 calculator");
+    await page.selectOption("#brand", "");
+    await search(page, "sr-4148");
+    assert.equal(await firstTitle(page), "Commodore SR4148");
+    // Wish: marketplace links use the brand name; there is no calcuseum link.
+    await button(page, id, "wish").click();
+    await settle(page);
+    const links = await page.$$eval("#list li:first-child .links a", (as) => as.map((a) => a.href));
+    assert.deepEqual(links, ["https://www.marktplaats.nl/q/Commodore%20SR4148%20vintage%20rekenmachine/",
+        "https://www.ebay.com/sch/i.html?_nkw=Commodore%20SR4148%20vintage%20calculator"]);
+    // Kept after a reload.
+    await page.reload();
+    await page.waitForSelector("#list li");
+    assert.deepEqual(await stats(page), { owned: "0", wish: "1", total: (total + 1).toLocaleString("en-GB") });
+    await assertClean(problems);
+    await context.close();
+});
+
+test("an empty search offers to add the calculator, prefilled from the search; a known brand joins its models", async () => {
+    const { context, page, problems } = await open();
+    await search(page, "casio fx-9750GII");
+    await page.waitForSelector("#empty:not([hidden])");
+    await page.click("#add-from-search");
+    await page.waitForSelector("#custom-dialog[open]");
+    assert.equal(await page.inputValue("#custom-brand"), "Casio");
+    assert.equal(await page.inputValue("#custom-model"), "fx-9750GII");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "custom-model");
+    await addCustom(page, {}, "wish");
+    await settle(page);
+    const data = await stored(page);
+    const [id] = Object.keys(data.custom);
+    assert.deepEqual(data.custom[id], { b: "Casio", m: "fx-9750GII" });
+    assert.deepEqual(data.items, { [id]: "wish" });
+    assert.equal(await page.evaluate((i) => window.CALCINV.state().catalogue.byId.get(i).brand, id), "casio");
+    await search(page, "");
+    await page.selectOption("#brand", "casio");
+    await page.check('input[name="status"][value="wish"]', { force: true });
+    assert.deepEqual(await shownIds(page), [id]);
+    // An unknown brand: the whole search becomes the model.
+    await search(page, "Brunsviga 13RK");
+    await page.click("#add-from-search");
+    assert.equal(await page.inputValue("#custom-brand"), "");
+    assert.equal(await page.inputValue("#custom-model"), "Brunsviga 13RK");
+    await page.click("#custom-cancel");
+    assert.equal(await page.isHidden("#custom-dialog"), true);
+    assert.equal((await customIds(page)).length, 1);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("the form checks its fields and warns about a model that is already listed", async () => {
+    let answer = false;
+    const asked = [];
+    const { context, page } = await open({ dialog: (d) => { asked.push(d.message()); return answer ? d.accept() : d.dismiss(); } });
+    await page.click("#add-custom");
+    await addCustom(page, { brand: "", model: "X1" });
+    assert.match(await page.textContent("#custom-error"), /brand/);
+    await addCustom(page, { brand: "Acme", model: "   " });
+    assert.match(await page.textContent("#custom-error"), /model/);
+    for (const year of ["78", "19x8", "1500", "2200"]) {
+        await addCustom(page, { brand: "Acme", model: "X1", year });
+        assert.match(await page.textContent("#custom-error"), /four digits/, year);
+    }
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), KEY), null);
+    // Control and bidi characters are removed and whitespace collapsed.
+    await addCustom(page, { brand: "  Ac\u202eme  ", model: "X\u200b 1\t2", year: "" }, "");
+    await settle(page);
+    const data = await stored(page);
+    assert.deepEqual(Object.values(data.custom), [{ b: "Acme", m: "X 1 2" }]);
+    assert.deepEqual(data.items, {});
+    // Already in the catalogue: asks, and saves nothing when declined.
+    await page.click("#add-custom");
+    await addCustom(page, { brand: "hewlett packard", model: "41-C" });
+    assert.match(asked.at(-1), /HP 41C is already in the catalogue/);
+    assert.equal(await page.isVisible("#custom-dialog"), true);
+    assert.equal((await customIds(page)).length, 1);
+    answer = true;
+    await page.click("#custom-save");
+    await settle(page);
+    assert.equal((await customIds(page)).length, 2);
+    await context.close();
+});
+
+test("edit and delete an added calculator; deleting removes its mark", async () => {
+    const { context, page, problems } = await open();
+    await page.click("#add-custom");
+    await addCustom(page, { brand: "Commodore", model: "SR4148", year: "1976" }, "owned");
+    await settle(page);
+    const [id] = await customIds(page);
+    await page.click(`#list button[data-edit="${id}"]`);
+    await page.waitForSelector("#custom-dialog[open]");
+    assert.equal(await page.textContent("#custom-title"), "Edit calculator");
+    assert.equal(await page.inputValue("#custom-year"), "1976");
+    assert.equal(await page.isChecked('input[name="custom-status"][value="owned"]'), true);
+    await addCustom(page, { model: "SR4148R", year: "1977" }, "wish");
+    await settle(page);
+    let data = await stored(page);
+    assert.deepEqual(data.custom, { [id]: { b: "Commodore", m: "SR4148R", y: 1977 } });
+    assert.deepEqual(data.items, { [id]: "wish" });
+    assert.equal(await firstTitle(page), "Commodore SR4148R");
+    assert.match(await page.locator("#list li .meta").first().textContent(), /^1977/);
+    await page.click(`#list button[data-edit="${id}"]`);
+    await page.click("#custom-delete");
+    await settle(page);
+    data = await stored(page);
+    assert.deepEqual(data.custom, {});
+    assert.deepEqual(data.items, {});
+    assert.deepEqual(await stats(page), { owned: "0", wish: "0", total: total.toLocaleString("en-GB") });
+    assert.equal(await page.locator(`#brand option[value="x:commodore"]`).count(), 0);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("added calculators travel in backups: merge adds and keeps, replace replaces, clear removes", async () => {
+    const { context, page, problems } = await open();
+    await page.click("#add-custom");
+    await addCustom(page, { brand: "Commodore", model: "SR4148" }, "owned");
+    await settle(page);
+    const [mine] = await customIds(page);
+    const backup = await exportFile(page);
+    assert.deepEqual(backup.custom, { [mine]: { b: "Commodore", m: "SR4148" } });
+    const other = { app: "calculator-inventory", schemaVersion: 2, items: { "u-other1": "wish", [mine]: "wish" },
+        custom: { "u-other1": { b: "Brunsviga", m: "13RK", y: 1952, f: "Mechanical" }, [mine]: { b: "Changed", m: "Changed" } } };
+    await importText(page, JSON.stringify(other));
+    await page.waitForSelector("#import-review:not([hidden])");
+    assert.match(await page.textContent("#import-summary-title"), /2 calculator\(s\) added by hand/);
+    assert.match(await page.textContent("#import-summary"), /merge adds 1 and keeps all of yours/);
+    await page.click("#import-merge");
+    await settle(page);
+    let data = await stored(page);
+    assert.deepEqual(data.custom, { [mine]: { b: "Commodore", m: "SR4148" }, "u-other1": { b: "Brunsviga", m: "13RK", y: 1952, f: "Mechanical" } });
+    assert.deepEqual(data.items, { [mine]: "owned", "u-other1": "wish" });
+    assert.deepEqual(await stats(page), { owned: "1", wish: "1", total: (total + 2).toLocaleString("en-GB") });
+    assert.ok(await page.locator('#form option[value="Mechanical"]').count() === 1);
+
+    await importText(page, JSON.stringify(backup));
+    await page.waitForSelector("#import-review:not([hidden])");
+    await page.click("#import-replace");
+    await settle(page);
+    data = await stored(page);
+    assert.deepEqual(data.custom, backup.custom);
+    assert.deepEqual(data.items, backup.items);
+
+    await page.click("#reset");
+    await settle(page);
+    data = await stored(page);
+    assert.deepEqual([data.items, data.custom], [{}, {}]);
+    assert.deepEqual(await stats(page), { owned: "0", wish: "0", total: total.toLocaleString("en-GB") });
+    await assertClean(problems);
+    await context.close();
+});
+
+test("invalid added calculators in an import are rejected and change nothing", async () => {
+    const { context, page } = await open();
+    const file = (custom) => JSON.stringify({ app: "calculator-inventory", schemaVersion: 2, items: {}, custom });
+    const cases = [
+        [JSON.stringify({ app: "calculator-inventory", schemaVersion: 2, items: {}, custom: [] }), /‘custom’ part is invalid/],
+        [file({ "u-abcdef": { b: "", m: "X" } }), /Invalid added calculators: u-abcdef/],
+        [file({ "u-abcdef": { b: "A", m: "x".repeat(61) } }), /Invalid added calculators/],
+        [file({ "u-abcdef": { b: "A", m: "X", y: 1977.5 } }), /Invalid added calculators/],
+        [file({ "u-abcdef": { b: "A", m: "X", f: 3 } }), /Invalid added calculators/],
+        [file({ "12345": { b: "A", m: "X" } }), /Invalid added calculators: 12345/],
+        [file({ "u-ab": { b: "A", m: "X" } }), /Invalid added calculators/],
+        [file(Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`u-c${String(i).padStart(6, "0")}`, { b: "A", m: String(i) }]))), /Too many added/]
+    ];
+    for (const [text, pattern] of cases) {
+        await importText(page, text);
+        await page.waitForSelector('[data-banner="import"]');
+        assert.match(await page.textContent('[data-banner="import"]'), pattern);
+        assert.equal(await page.evaluate((k) => localStorage.getItem(k), KEY), null);
+        await page.evaluate(() => document.querySelector('[data-banner="import"]').remove());
+    }
+    await context.close();
+});
+
+test("a version 1 collection is migrated: marks kept, written back as version 2 on the next change", async () => {
+    const v1 = JSON.stringify({ schemaVersion: 1, updatedAt: "2026-12-24T12:00:00.000Z", items: { "m-curta-1": "owned" } });
+    const init = { script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); } }, arg: [KEY, v1] };
+    const { context, page, problems } = await open({ init });
+    assert.equal(await page.locator('[data-banner="stored"]').count(), 0);
+    assert.equal((await stats(page)).owned, "1");
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), KEY), v1, "not rewritten just by opening");
+    await page.click("#add-custom");
+    await addCustom(page, { brand: "Facit", model: "C1-13" }, "owned");
+    await settle(page);
+    const data = await stored(page);
+    assert.equal(data.schemaVersion, 2);
+    assert.equal(data.items["m-curta-1"], "owned");
+    assert.equal(Object.keys(data.custom).length, 1);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("a stored added calculator that is invalid is skipped and the original copied aside", async () => {
+    const init = { script: (k) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1");
+        localStorage.setItem(k, JSON.stringify({ schemaVersion: 2, items: { "u-good01": "owned", "u-bad001": "owned" },
+            custom: { "u-good01": { b: "Facit", m: "C1-13" }, "u-bad001": { b: "Facit" } } })); } }, arg: KEY };
+    const { context, page } = await open({ init });
+    assert.match(await page.textContent('[data-banner="stored"]'), /1 invalid entry.*u-bad001/);
+    assert.equal(await page.evaluate(() => window.CALCINV.state().catalogue.byId.get("u-good01").title), "Facit C1-13");
+    assert.equal((await stats(page)).owned, "1");
+    assert.match(await page.textContent("#stat-unknown"), /1 stored entry is not in this catalogue/);
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes(".damaged.")).length), 1);
+    await context.close();
+});
+
+test("two tabs: a calculator added in one appears in the other, and an edit there is kept", async () => {
+    const { context, page } = await open();
+    const other = await context.newPage();
+    await other.goto(baseUrl);
+    await other.waitForSelector("#list li");
+    await page.click("#add-custom");
+    await addCustom(page, { brand: "Commodore", model: "SR4148" }, "owned");
+    await settle(page);
+    const [id] = await customIds(page);
+    await other.waitForFunction((i) => window.CALCINV.state().catalogue.byId.has(i), id);
+    await other.waitForFunction(() => document.getElementById("stat-total").textContent !== "");
+    await search(other, "sr4148");
+    await other.click(`#list button[data-edit="${id}"]`);
+    await addCustom(other, { year: "1976" });
+    await settle(other);
+    await page.waitForFunction((i) => window.CALCINV.state().catalogue.byId.get(i).year === 1976, id);
+    assert.deepEqual((await stored(page)).custom[id], { b: "Commodore", m: "SR4148", y: 1976 });
+    assert.equal((await stored(page)).items[id], "owned");
+    await context.close();
+});
+
+test("without Web Locks, adding and deleting an added calculator settles without a warning", async () => {
+    const init = { script: () => { Object.defineProperty(Navigator.prototype, "locks", { get() { return undefined; } }); } };
+    const { context, page, problems } = await open({ init });
+    await page.click("#add-custom");
+    await addCustom(page, { brand: "Facit", model: "C1-13" }, "owned");
+    await settle(page);
+    const [id] = await customIds(page);
+    await page.click(`#list button[data-edit="${id}"]`);
+    await page.click("#custom-delete");
+    await settle(page);
+    await page.waitForFunction(() => window.CALCINV.state().unconfirmed.length === 0, null, { timeout: 10000 });
+    assert.equal(await page.locator('[data-banner="save"]').count(), 0);
+    assert.deepEqual((await stored(page)).custom, {});
+    await assertClean(problems);
+    await context.close();
+});
+
+test("the add form fits a small phone: no horizontal scroll, 44 px targets, 16 px inputs", async () => {
+    const { context, page } = await open({ viewport: { width: 320, height: 568 } });
+    await page.click("#add-custom");
+    await page.waitForSelector("#custom-dialog[open]");
+    const result = await page.evaluate(() => {
+        const small = [];
+        document.querySelectorAll("#custom-dialog button, #custom-dialog input[type=text], #custom-dialog .segmented span").forEach((node) => {
+            const r = node.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) { return; }
+            if (r.height < 44 || r.width < 44) { small.push(node.id || node.textContent); }
+        });
+        const dialog = document.getElementById("custom-dialog").getBoundingClientRect();
+        const fonts = Array.from(document.querySelectorAll("#custom-dialog input[type=text]")).map((n) => parseFloat(getComputedStyle(n).fontSize));
+        return { small, minFont: Math.min(...fonts), overflow: dialog.right > window.innerWidth || dialog.left < 0,
+            scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    assert.deepEqual(result.small, []);
+    assert.ok(result.minFont >= 16);
+    assert.equal(result.overflow, false);
+    assert.equal(result.scroll, 0);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.isHidden("#custom-dialog"), true);
     await context.close();
 });
 

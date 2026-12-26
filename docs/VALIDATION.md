@@ -4,7 +4,20 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
-## Summary
+## Change of 2026-12-26: calculators added by the user; marketplace search words
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Data, static and generator tests | 20/20 | pass |
+| Browser tests | 45/45 (34 earlier tests, two updated for schema version 2 and the new search words, plus 11 new) | pass |
+| Independent or adversarial review of this change | not done | not-run |
+| Physical Android phone | not available | not-run |
+
+New tests cover: adding (saved, listed, searchable, brand filter, counts, marketplace links, reload); adding from an empty search with brand and model filled in; field checks, text cleaning and the duplicate warning; editing and deleting (the mark goes too); merge, replace and clear with added calculators; invalid added calculators in imports; migration of version 1 data; a damaged stored entry being skipped and copied aside; two tabs; saving without Web Locks; the form's layout at 320 px and closing it with Escape. The marketplace test checks *rekenmachine* and *calculator*, and *vintage* only for a known year more than 20 years ago.
+
+Not verified: the form on a real phone (on-screen keyboard, `<dialog>` with TalkBack, the brand and type suggestions), and whether Marktplaats and eBay give useful results with the extra words (*vintage* in particular narrows the results to listings that use it).
+
+## Summary (state of `7f5425a`)
 
 | Check | Result | Status |
 | --- | --- | --- |
@@ -104,7 +117,8 @@ Use the phone that will run the app, in Chrome (not Incognito), with the app at 
 2. Search `HP 41`, `fx-82`, `ti 30` and `curta`. The first result should be HP 41C (or 41CV), Casio FX82, TI 30 and a Curta.
 3. Tap **Owned** on two models and **Wish** on Curta Type II. Check the counters.
 4. Open Chrome's menu → **Install app**. Check the icon and the name "Calculators" on the home screen. Open the app from the icon: it should show the same marks.
-5. In the app, tap the **Marktplaats** and **eBay** links of the Curta Type II. Check that each opens a sensible search, then return to the app.
+5. In the app, tap the **Marktplaats** and **eBay** links of the Curta Type II. Check that each opens a sensible search (with *vintage rekenmachine* or *vintage calculator*), then return to the app.
+5a. Search for a model that is not listed, tap **Add it yourself**, complete the form with the on-screen keyboard and save. Check that it is listed as *added by you*, then edit and delete it.
 6. Tap **Manage → Export collection**. Check that the share sheet opens and save the file (for example to Drive or Files).
 7. Remove one mark, import the saved file with **Merge**, and check that the mark is back.
 8. Turn on airplane mode, close the app completely (swipe it away), and open it from the icon. It should open with your marks.

@@ -9,7 +9,8 @@ Built with the ai-hub skill `mobile-single-file-web-app`, using the **offline va
 | Delivery | `index.html` (with the catalogue embedded) plus `sw.js`, `manifest.webmanifest` and two icons | Chrome on Android installs it as a standalone app that starts offline; any free static HTTPS host works | One file only (on Android that gives a browser-tab shortcut that needs the network to start); the earlier Spring and Python server app (hosting cost) |
 | Stack | HTML, CSS and vanilla JavaScript; no build step at runtime | One user and 5,589 rows need no framework; no runtime dependencies | React, Vue, bundlers |
 | Catalogue | Immutable JSON in `<script type="application/json">`, generated from four pinned calcuseum pages | Data is not executed, diffs can be reviewed, and it can be rebuilt | Hand-edited data; fetching the catalogue at runtime (network, CSP) |
-| Identifiers | Calcuseum's numeric item ID from each row's detail link; `m-…` for hand-added entries | Stable, unique (checked) and linkable | Brand plus model (not unique: calcuseum has several versions of one model) |
+| Identifiers | Calcuseum's numeric item ID from each row's detail link; `m-…` for entries added to the catalogue by hand; `u-…` (random) for calculators the user adds in the app | Stable, unique (checked) and linkable; the prefixes cannot collide | Brand plus model (not unique: calcuseum has several versions of one model) |
+| User-added calculators | Stored in the same record as the marks (schema version 2), merged into the catalogue at runtime | One atomic save for an entry and its mark; travels in the same backup file | A separate storage key (two saves, two backups); editing the embedded catalogue (needs a rebuild and a deploy) |
 | Persistence | `localStorage`, one versioned key, values `owned` or `wish` | A few kB; the synchronous API keeps the read-replay-write cycle simple | IndexedDB (not needed) |
 | Rendering | Rows built on first use; 100 at a time with "Show more" | 5,589 rows with two buttons each are too many DOM nodes to build at start-up on a phone | Building all rows at once; virtual scrolling (complexity) |
 | Base | The DMC floss app's reviewed persistence, import and export code | Same needs; it already includes fixes from two independent reviews | Writing persistence again |
@@ -40,11 +41,17 @@ A catalogue entry, using short keys to keep the embedded catalogue small (about 
 
 `b` brand, `m` model, `k` also known as, `l` label on the back, `p` product number, `y` sortable year, `t` year as written, `f` primary type, `g` further classifications. Empty fields are left out.
 
-The collection, stored under `calcinv.collection.v1`:
+The collection, stored under `calcinv.collection.v1` (the key name stays; the record carries its own schema version):
 
 ```json
-{ "schemaVersion": 1, "updatedAt": "2026-12-24T12:00:00.000Z", "items": { "08944": "owned", "m-curta-2": "wish" } }
+{ "schemaVersion": 2, "updatedAt": "2026-12-26T12:00:00.000Z",
+  "items": { "08944": "owned", "m-curta-2": "wish", "u-mjk2x1q4abc": "owned" },
+  "custom": { "u-mjk2x1q4abc": { "b": "Commodore", "m": "SR4148", "y": 1976, "f": "Pocket" } } }
 ```
+
+`custom` holds the calculators the user added: `b` brand and `m` model (required, at most 40 and 60 characters), `y` year (integer 1600 to 2100) and `f` type (at most 40 characters) optional. Text is cleaned of control and bidi characters and its whitespace collapsed. A brand that matches a catalogue brand (`casio`, `Texas Instruments`, `TI`, `Hewlett Packard`) is stored with that brand's name and joins its models; any other brand becomes a brand of its own (`x:<name>` in the brand filter).
+
+Version 1 had no `custom`; the migration from 1 to 2 adds an empty one. Stored version 1 data is rewritten as version 2 on the next save. An older copy of the app that is still open then sees "newer" data and stops saving, as designed, until it is reloaded.
 
 ## Persistence
 
@@ -60,8 +67,9 @@ These rules are carried over from the DMC app:
 New in this app:
 
 - **Web Locks.** Each save runs inside `navigator.locks.request(KEY, …)`, so saves from several tabs or windows run one at a time. Without Web Locks the app saves directly and keeps each saved change *unconfirmed*: it is applied on top of whatever is read, and saved again, until a re-read 300 to 600 ms later shows it stored (at most 10 rounds; after that the app warns). In that window a change to the same calculator made in another tab can be overridden. Chrome on Android has Web Locks, so this is only a fallback.
-- **Merge rule.** On import, *owned* wins over *wish*, so a merge never removes an owned mark.
-- **Limits.** An import file may hold at most 20,000 entries, and a merge is refused if the result would exceed that. Stored data is never treated as damaged because of its size.
+- **Merge rule.** On import, *owned* wins over *wish*, so a merge never removes an owned mark. User-added calculators are merged by identifier: ones not present are added, ones already present are kept as they are. *Replace* and *Clear* also replace or remove the added calculators; deleting an added calculator also removes its mark.
+- **Operations.** Adding or editing a user calculator is a `custom` operation (with a `set` for its mark, saved together), replayed on freshly read storage like the other operations, and verified the same way without Web Locks.
+- **Limits.** An import file may hold at most 20,000 entries and 2,000 added calculators, and a merge is refused if the result would exceed either. Stored data is never treated as damaged because of its size.
 - **Damaged data at start-up.** If the stored collection cannot be read and this window has never read a good collection, the app copies it aside and turns saving off. It does not continue with an empty collection. The user can download the stored data or choose "Start with an empty collection". Saved copies can be downloaded one at a time, exactly as stored, so a readable copy can be imported again.
 - **Canonical keys only.** Import and storage keys must already be in canonical form, so `" 12345 "` cannot override `"12345"` in the same file.
 

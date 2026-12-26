@@ -4,6 +4,20 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-26: catalogue extended from the collector list
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Import (`scripts/import-collector-list.py`) | 1,070 rows; 536 already in the catalogue; 330 added: 222 for existing brands, 120 for 8 new brands | pass |
+| Catalogue generation | 5,919 calculators; identifiers of at most 40 characters are now enforced | pass |
+| Data, static and generator tests | 22/22 (new: brands match the app, collector entries present and traceable to the list's checksum) | pass |
+| Browser tests | 45/45; three tests changed because Commodore is now a catalogue brand | pass |
+| Physical Android phone | not run | not-run |
+
+Found during testing: one generated identifier had 42 characters. The app accepts at most 40, so it rejected the whole catalogue and showed no list. The import now shortens identifiers and the generator rejects longer ones.
+
+Not verified: whether models in the list are the same as calcuseum models with a different name (the comparison is by name only; see DATA-SOURCES.md).
+
 ## Change of 2026-12-26: calculators added by the user; marketplace search words
 
 | Check | Result | Status |
@@ -11,7 +25,8 @@ State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and 
 | Data, static and generator tests | 20/20 | pass |
 | Browser tests | 45/45 (34 earlier tests, two updated for schema version 2 and the new search words, plus 11 new) | pass |
 | Independent or adversarial review of this change | not done | not-run |
-| Physical Android phone | not available | not-run |
+| Automatic update on the owner's Android phone after deploying `c3f6684` to GitHub Pages | Reported by the owner on 2026-12-26: the installed app picked up the new version. Phone model and Android and Chrome versions not recorded | pass |
+| The add form and the new search words on the phone | not reported yet | not-run |
 
 New tests cover: adding (saved, listed, searchable, brand filter, counts, marketplace links, reload); adding from an empty search with brand and model filled in; field checks, text cleaning and the duplicate warning; editing and deleting (the mark goes too); merge, replace and clear with added calculators; invalid added calculators in imports; migration of version 1 data; a damaged stored entry being skipped and copied aside; two tabs; saving without Web Locks; the form's layout at 320 px and closing it with Escape. The marketplace test checks *rekenmachine* and *calculator*, and *vintage* only for a known year more than 20 years ago.
 
@@ -101,7 +116,7 @@ These have **not** been tested. They need the Android phone.
 
 - Installing from Chrome on Android, the icon and standalone window (status: not-run; installability was checked only through Chrome DevTools on a desktop).
 - Starting offline on the phone after the app was closed (status: not-run).
-- An update arriving on the phone after a new deploy (status: not-run; tested on loopback only, with no real CDN in between).
+- An update arriving on the phone after a new deploy: confirmed by the owner on 2026-12-26 for `c3f6684` on GitHub Pages (status: pass; device details not recorded).
 - The Android share sheet for export, and where downloads end up (status: not-run; only download was tested).
 - TalkBack (status: not-run).
 - The Android back gesture (status: not-run). The app is a single screen; "Manage" is an in-page anchor.
@@ -113,7 +128,7 @@ These have **not** been tested. They need the Android phone.
 
 Use the phone that will run the app, in Chrome (not Incognito), with the app at its final web address.
 
-1. Open the address. Check that the title is "Calculator Collection" and the counters show 0 owned, 0 wishlist and 5,589 in the catalogue.
+1. Open the address. Check that the title is "Calculator Collection" and the counters show 0 owned, 0 wishlist and 5,919 in the catalogue.
 2. Search `HP 41`, `fx-82`, `ti 30` and `curta`. The first result should be HP 41C (or 41CV), Casio FX82, TI 30 and a Curta.
 3. Tap **Owned** on two models and **Wish** on Curta Type II. Check the counters.
 4. Open Chrome's menu → **Install app**. Check the icon and the name "Calculators" on the home screen. Open the app from the icon: it should show the same marks.

@@ -1,6 +1,6 @@
 # Calculator Collection
 
-A small, private, installable web app for an Android phone that keeps track of which calculators you own and which you want. Its catalogue has 5,589 models: Casio, Texas Instruments, HP, Sharp, Canon and Sinclair from the CALCUSEUM listing, plus the Curta Type I and II added by hand.
+A small, private, installable web app for an Android phone that keeps track of which calculators you own and which you want. Its catalogue has 5,919 models: Casio, Texas Instruments, HP, Sharp, Canon and Sinclair from the CALCUSEUM listing, the Curta Type I and II added by hand, and 330 models from a collector's list: models calcuseum lacks (such as the TI-84 Plus CE and TI-Nspire) and eight more brands (Commodore, Friden / Singer, Monroe, Philips, Radio Shack, Remington / Sperry, Victor and Wang). See [DATA-SOURCES.md](DATA-SOURCES.md).
 
 It has no backend, no account and no analytics. Your collection stays in the browser on your phone.
 
@@ -26,7 +26,7 @@ sw.js                    service worker: offline start and updates
 manifest.webmanifest     app name, icons, standalone display
 icon-192.png, icon-512.png
 data/                    generated catalogue and report, source manifest, hand-added entries
-scripts/                 fetch, catalogue and icon generators (Python standard library)
+scripts/                 fetch, collector-list import, catalogue and icon generators (Python standard library)
 tests/                   data and static tests (Python), browser tests (Node + Playwright)
 docs/                    architecture, validation, Android installation guide
 DATA-SOURCES.md          provenance and terms of the catalogue data
@@ -68,5 +68,5 @@ The browser tests need the matching Playwright Chromium build installed locally 
 ## Known limitations
 
 - Data lives only in this browser on this phone, for this address. Android or Chrome can delete website data, so export backups regularly.
-- Calcuseum covers vintage and classic electronic calculators well, but many recent models are missing, for example the Casio fx-CG50, TI-84 Plus CE, TI-Nspire and HP Prime. Add those with **Add a calculator**.
+- Calcuseum covers vintage and classic electronic calculators well, but some recent models are still missing, for example the Casio fx-CG50 and HP Prime (the TI-84 Plus CE and TI-Nspire now come from the collector list). Add those with **Add a calculator**.
 - Nothing has been tested on a physical Android phone yet. See [docs/VALIDATION.md](docs/VALIDATION.md).

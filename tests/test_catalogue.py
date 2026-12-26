@@ -39,10 +39,19 @@ class CatalogueTests(unittest.TestCase):
         counts: dict[str, int] = {}
         for c in CALCS:
             counts[c["b"]] = counts.get(c["b"], 0) + 1
-        self.assertEqual(set(counts), {"canon", "casio", "curta", "hp", "sharp", "sinclair", "ti"})
+        self.assertEqual(set(counts), {"canon", "casio", "curta", "hp", "sharp", "sinclair", "ti", "commodore", "friden",
+                                       "monroe", "philips", "radioshack", "remington", "victor", "wang"})
         for brand, minimum in {"canon": 800, "casio": 1800, "hp": 100, "sharp": 1500, "sinclair": 40, "ti": 600}.items():
             self.assertGreaterEqual(counts[brand], minimum, brand)
         self.assertEqual(counts["curta"], 2)
+        for brand, number in {"commodore": 18, "friden": 18, "monroe": 21, "philips": 12, "radioshack": 14,
+                              "remington": 12, "victor": 11, "wang": 14}.items():
+            self.assertEqual(counts[brand], number, brand)
+
+    def test_brands_match_the_app(self) -> None:
+        block = re.search(r"const BRANDS = \[(.*?)\];", SCRIPT, re.DOTALL).group(1)
+        brands = set(re.findall(r'\["([a-z]+)", "', block))
+        self.assertEqual(brands, {c["b"] for c in CALCS})
 
     def test_unique_valid_ids(self) -> None:
         ids = [c["id"] for c in CALCS]
@@ -61,6 +70,22 @@ class CatalogueTests(unittest.TestCase):
         for expected in [("hp", "41C"), ("hp", "12C"), ("sinclair", "Cambridge (version-1)"), ("casio", "FX82"),
                          ("ti", "SR50 (version-1)"), ("sharp", "PC1500")]:
             self.assertIn(expected, titles)
+
+    def test_collector_list_entries(self) -> None:
+        collector = json.loads((ROOT / "data" / "collector-entries.json").read_text(encoding="utf-8"))
+        raw = (ROOT / "data" / "collector-list.csv").read_bytes()
+        self.assertEqual(collector["list"]["sha256"], hashlib.sha256(raw).hexdigest(), "rerun scripts/import-collector-list.py")
+        by_id = {c["id"]: c for c in CALCS}
+        for entry in collector["entries"]:
+            self.assertTrue(entry["src"].startswith("https://"), entry)
+            self.assertEqual(by_id[entry["id"]]["m"], entry["m"])
+        titles = {(c["b"], c["m"]) for c in CALCS}
+        for expected in [("ti", "84 PLUS CE"), ("ti", "TI-Nspire CX II CAS"), ("ti", "€-2001"), ("hp", "50G"),
+                         ("casio", "fx-82ES PLUS"), ("wang", "700A"), ("monroe", "EPIC 2000"), ("commodore", "US*1")]:
+            self.assertIn(expected, titles)
+        # Already in the calcuseum listing under another spelling: not added twice.
+        self.assertNotIn(("hp", "41C"), {(e["b"], e["m"]) for e in collector["entries"]})
+        self.assertNotIn(("ti", "30"), {(e["b"], e["m"]) for e in collector["entries"]})
 
     def test_excluded_lines(self) -> None:
         report = json.loads((ROOT / "data" / "catalogue-report.json").read_text(encoding="utf-8"))

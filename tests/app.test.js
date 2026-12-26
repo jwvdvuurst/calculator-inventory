@@ -606,10 +606,13 @@ test("add a missing calculator: saved, listed, searchable, filterable, marked an
     assert.deepEqual(await stats(page), { owned: "1", wish: "0", total: (total + 1).toLocaleString("en-GB") });
     assert.match(await page.textContent("#stat-brands"), /Commodore 1/);
     assert.match(await page.textContent("#stat-added"), /1 calculator you added/);
-    // Its own brand appears in the brand filter; punctuation-free search finds it.
+    // A known brand: it joins that brand's models in the filter; punctuation-free search finds it.
+    assert.equal(await page.evaluate((i) => window.CALCINV.state().catalogue.byId.get(i).brand, id), "commodore");
     await search(page, "");
-    await page.selectOption("#brand", "x:commodore");
-    await page.waitForFunction(() => document.getElementById("result-count").textContent === "1 calculator");
+    await page.selectOption("#brand", "commodore");
+    await page.check('input[name="status"][value="owned"]', { force: true });
+    assert.deepEqual(await shownIds(page), [id]);
+    await page.check('input[name="status"][value="all"]', { force: true });
     await page.selectOption("#brand", "");
     await search(page, "sr-4148");
     assert.equal(await firstTitle(page), "Commodore SR4148");
@@ -695,9 +698,10 @@ test("the form checks its fields and warns about a model that is already listed"
 test("edit and delete an added calculator; deleting removes its mark", async () => {
     const { context, page, problems } = await open();
     await page.click("#add-custom");
-    await addCustom(page, { brand: "Commodore", model: "SR4148", year: "1976" }, "owned");
+    await addCustom(page, { brand: "Acme", model: "SR4148", year: "1976" }, "owned");
     await settle(page);
     const [id] = await customIds(page);
+    assert.equal(await page.locator(`#brand option[value="x:acme"]`).count(), 1);
     await page.click(`#list button[data-edit="${id}"]`);
     await page.waitForSelector("#custom-dialog[open]");
     assert.equal(await page.textContent("#custom-title"), "Edit calculator");
@@ -706,9 +710,9 @@ test("edit and delete an added calculator; deleting removes its mark", async () 
     await addCustom(page, { model: "SR4148R", year: "1977" }, "wish");
     await settle(page);
     let data = await stored(page);
-    assert.deepEqual(data.custom, { [id]: { b: "Commodore", m: "SR4148R", y: 1977 } });
+    assert.deepEqual(data.custom, { [id]: { b: "Acme", m: "SR4148R", y: 1977 } });
     assert.deepEqual(data.items, { [id]: "wish" });
-    assert.equal(await firstTitle(page), "Commodore SR4148R");
+    assert.equal(await firstTitle(page), "Acme SR4148R");
     assert.match(await page.locator("#list li .meta").first().textContent(), /^1977/);
     await page.click(`#list button[data-edit="${id}"]`);
     await page.click("#custom-delete");
@@ -717,7 +721,7 @@ test("edit and delete an added calculator; deleting removes its mark", async () 
     assert.deepEqual(data.custom, {});
     assert.deepEqual(data.items, {});
     assert.deepEqual(await stats(page), { owned: "0", wish: "0", total: total.toLocaleString("en-GB") });
-    assert.equal(await page.locator(`#brand option[value="x:commodore"]`).count(), 0);
+    assert.equal(await page.locator(`#brand option[value="x:acme"]`).count(), 0);
     await assertClean(problems);
     await context.close();
 });

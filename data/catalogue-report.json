@@ -1,6 +1,6 @@
 {
   "rows": 10333,
-  "selected": 5589,
+  "selected": 5919,
   "yearUnknown": 1717,
   "yearRejected": [],
   "excludedPrefixes": {
@@ -10,14 +10,22 @@
     "SINCLAIR_watches": 1,
     "TEXAS INSTRUMENTS_pacs": 21
   },
-  "catalogueVersion": "2026-12-24.f55d9bf",
+  "catalogueVersion": "2026-12-24.02c07cd",
   "brands": {
-    "canon": 928,
-    "casio": 2045,
+    "canon": 929,
+    "casio": 2058,
+    "commodore": 18,
     "curta": 2,
-    "hp": 120,
-    "sharp": 1754,
+    "friden": 18,
+    "hp": 130,
+    "monroe": 21,
+    "philips": 12,
+    "radioshack": 14,
+    "remington": 12,
+    "sharp": 1758,
     "sinclair": 47,
-    "ti": 693
+    "ti": 875,
+    "victor": 11,
+    "wang": 14
   }
 }

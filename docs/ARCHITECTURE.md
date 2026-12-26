@@ -7,12 +7,12 @@ Built with the ai-hub skill `mobile-single-file-web-app`, using the **offline va
 | Decision | Choice | Rationale | Rejected alternatives |
 | --- | --- | --- | --- |
 | Delivery | `index.html` (with the catalogue embedded) plus `sw.js`, `manifest.webmanifest` and two icons | Chrome on Android installs it as a standalone app that starts offline; any free static HTTPS host works | One file only (on Android that gives a browser-tab shortcut that needs the network to start); the earlier Spring and Python server app (hosting cost) |
-| Stack | HTML, CSS and vanilla JavaScript; no build step at runtime | One user and 5,589 rows need no framework; no runtime dependencies | React, Vue, bundlers |
+| Stack | HTML, CSS and vanilla JavaScript; no build step at runtime | One user and about 6,000 rows need no framework; no runtime dependencies | React, Vue, bundlers |
 | Catalogue | Immutable JSON in `<script type="application/json">`, generated from four pinned calcuseum pages | Data is not executed, diffs can be reviewed, and it can be rebuilt | Hand-edited data; fetching the catalogue at runtime (network, CSP) |
 | Identifiers | Calcuseum's numeric item ID from each row's detail link; `m-…` for entries added to the catalogue by hand; `u-…` (random) for calculators the user adds in the app | Stable, unique (checked) and linkable; the prefixes cannot collide | Brand plus model (not unique: calcuseum has several versions of one model) |
 | User-added calculators | Stored in the same record as the marks (schema version 2), merged into the catalogue at runtime | One atomic save for an entry and its mark; travels in the same backup file | A separate storage key (two saves, two backups); editing the embedded catalogue (needs a rebuild and a deploy) |
 | Persistence | `localStorage`, one versioned key, values `owned` or `wish` | A few kB; the synchronous API keeps the read-replay-write cycle simple | IndexedDB (not needed) |
-| Rendering | Rows built on first use; 100 at a time with "Show more" | 5,589 rows with two buttons each are too many DOM nodes to build at start-up on a phone | Building all rows at once; virtual scrolling (complexity) |
+| Rendering | Rows built on first use; 100 at a time with "Show more" | About 6,000 rows with two buttons each are too many DOM nodes to build at start-up on a phone | Building all rows at once; virtual scrolling (complexity) |
 | Base | The DMC floss app's reviewed persistence, import and export code | Same needs; it already includes fixes from two independent reviews | Writing persistence again |
 
 ## Logical layers in `index.html`

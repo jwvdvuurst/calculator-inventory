@@ -3,7 +3,8 @@
     python -I scripts/generate-catalogue.py
 
 Inputs:  data/source/*.htm (downloaded by fetch-calcuseum.py, checked against
-         data/source-manifest.json) and data/manual-entries.json.
+         data/source-manifest.json), data/manual-entries.json and data/collector-entries.json
+         (written by import-collector-list.py).
 Outputs: data/catalogue.json, data/catalogue-report.json, the catalogue inside
          index.html, fresh Content Security Policy hashes in index.html, and a new
          cache version in sw.js.
@@ -25,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE_DIR = ROOT / "data" / "source"
 MANIFEST = ROOT / "data" / "source-manifest.json"
 MANUAL = ROOT / "data" / "manual-entries.json"
+COLLECTOR = ROOT / "data" / "collector-entries.json"
 CATALOGUE = ROOT / "data" / "catalogue.json"
 REPORT = ROOT / "data" / "catalogue-report.json"
 INDEX = ROOT / "index.html"
@@ -40,13 +42,17 @@ BRANDS = {
     "SINCLAIR": "sinclair",
     "TEXAS INSTRUMENTS": "ti",
 }
-BRAND_CODES = set(BRANDS.values()) | {"curta"}
+# Brands that only come from hand-added entries. Must match BRANDS in index.html.
+EXTRA_BRANDS = {"curta", "commodore", "friden", "monroe", "philips", "radioshack", "remington", "victor", "wang"}
+BRAND_CODES = set(BRANDS.values()) | EXTRA_BRANDS
 ID_PATTERN = re.compile(r"^(?:[0-9]{5,6}|m-[a-z0-9]+(?:-[a-z0-9]+)*)$")
 DETAIL_LINK = re.compile(r"BONUS/([0-9]{5,6})[\\/]1\.htm$")
 # Source text is untrusted: no markup, control, bidirectional-override or zero-width characters.
 UNSAFE_TEXT = re.compile(r"[\x00-\x1f\x7f<>\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 MANUAL_KEYS = {"id", "b", "m", "k", "l", "p", "y", "t", "f", "g", "src"}
-EXPECTED_MINIMUM = {"canon": 800, "casio": 1800, "hp": 100, "sharp": 1500, "sinclair": 40, "ti": 600, "curta": 2}
+EXPECTED_MINIMUM = {"canon": 800, "casio": 1800, "hp": 100, "sharp": 1500, "sinclair": 40, "ti": 600, "curta": 2,
+                    "commodore": 18, "friden": 18, "monroe": 21, "philips": 12, "radioshack": 14, "remington": 12,
+                    "victor": 11, "wang": 14}
 
 
 class ListingParser(HTMLParser):
@@ -147,6 +153,7 @@ def build(paths: list[Path], max_year: int) -> tuple[list[dict], dict]:
             }
             records.append({key: value for key, value in record.items() if value not in ("", None, [])})
     manual = json.loads(MANUAL.read_text(encoding="utf-8"))["entries"]
+    manual += json.loads(COLLECTOR.read_text(encoding="utf-8"))["entries"]
     for entry in manual:
         unknown = set(entry) - MANUAL_KEYS
         if unknown:
@@ -161,7 +168,7 @@ def validate(records: list[dict], max_year: int) -> dict:
     counts: dict[str, int] = {}
     for record in records:
         rid = record["id"]
-        if not ID_PATTERN.fullmatch(rid) or rid in seen:
+        if not ID_PATTERN.fullmatch(rid) or len(rid) > 40 or rid in seen:  # the app accepts at most 40 characters
             raise SystemExit(f"Invalid or duplicate id: {rid}")
         seen.add(rid)
         if record["b"] not in BRAND_CODES or not isinstance(record.get("m"), str) or not record["m"]:

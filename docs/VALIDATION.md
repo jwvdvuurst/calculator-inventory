@@ -4,13 +4,26 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-27: your own details, number owned, entries filter, backup reminder
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Data, static and generator tests | 22/22 | pass |
+| Browser tests | 57/57 (52 earlier tests, six of them updated for schema version 4, plus 5 new) | pass |
+| Independent or adversarial review of this change | not done | not-run |
+| The details form, the filter and the reminder on the owner's phone | not reported yet | not-run |
+
+New tests cover: details for an owned and a wished calculator (stored, cleaned, shown in the row, duplicates counted only when owned, kept when the mark changes, removed when emptied, refused when invalid); details of an added calculator saved and deleted with it; the entries filter for added, corrected and detailed calculators; details in the exported list, in merge and replace, and invalid details in imports (twelve cases); migration of version 3 data; and the backup reminder (none for an empty collection; shown without a backup; hidden by Later; cleared by a backup and not shown after a reload; shown for a 40-day-old backup with a change since; not shown without a change since).
+
+Not verified: the date picker and the decimal keyboard on the phone, and how the longer form scrolls with the on-screen keyboard open.
+
 ## Change of 2026-12-27: export list as text
 
 | Check | Result | Status |
 | --- | --- | --- |
 | Data, static and generator tests | 22/22 | pass |
 | Browser tests | 52/52 (one new) | pass |
-| Export list on the owner's phone (share sheet with a `.txt` file) | not reported yet | not-run |
+| Export list on the owner's Android phone after deploying `aa71036` | Reported by the owner on 2026-12-27: it works | pass |
 
 The new test seeds a collection with a catalogue calculator, a corrected one, an added one and an identifier not in the catalogue. It checks the exact text: sections, order by brand and model, year (or "year unknown") and type, the corrected year, the list of unknown identifiers, and the file for an empty collection.
 
@@ -159,6 +172,7 @@ Use the phone that will run the app, in Chrome (not Incognito), with the app at 
 5. In the app, tap the **Marktplaats** and **eBay** links of the Curta Type II. Check that each opens a sensible search (with *vintage rekenmachine* or *vintage calculator*) in the browser app or the site's own app, not in a tab on top of this app. Then return to the app.
 5a. Search for a model that is not listed, tap **Add it yourself**, complete the form with the on-screen keyboard and save. Check that it is listed as *added by you*, that **Find year** opens a web search, then edit and delete it.
 5b. Tap **Edit** on a catalogue calculator, change its year and save. Check that it shows *corrected by you* with the new year, then open it again and tap **Restore catalogue values**.
+5c. Mark a calculator owned, tap **Edit** and fill in the number owned (2), condition, date bought (with the date picker) and price paid (with the decimal keyboard), and a note. Check the summary under the row, the duplicate count at the top, and **Entries → With your details**. Then check the details in **Export list**.
 6. Tap **Manage → Export collection**. Check that the share sheet opens and save the file (for example to Drive or Files).
 7. Remove one mark, import the saved file with **Merge**, and check that the mark is back.
 8. Turn on airplane mode, close the app completely (swipe it away), and open it from the icon. It should open with your marks.

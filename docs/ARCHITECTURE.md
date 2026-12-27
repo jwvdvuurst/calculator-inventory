@@ -10,7 +10,7 @@ Built with the ai-hub skill `mobile-single-file-web-app`, using the **offline va
 | Stack | HTML, CSS and vanilla JavaScript; no build step at runtime | One user and about 6,000 rows need no framework; no runtime dependencies | React, Vue, bundlers |
 | Catalogue | Immutable JSON in `<script type="application/json">`, generated from four pinned calcuseum pages | Data is not executed, diffs can be reviewed, and it can be rebuilt | Hand-edited data; fetching the catalogue at runtime (network, CSP) |
 | Identifiers | Calcuseum's numeric item ID from each row's detail link; `m-…` for entries added to the catalogue by hand; `u-…` (random) for calculators the user adds in the app | Stable, unique (checked) and linkable; the prefixes cannot collide | Brand plus model (not unique: calcuseum has several versions of one model) |
-| User-added calculators and corrections | Stored in the same record as the marks (schema versions 2 and 3), merged into the catalogue at runtime | One atomic save for an entry and its mark; travels in the same backup file | A separate storage key (two saves, two backups); editing the embedded catalogue (needs a rebuild and a deploy) |
+| User-added calculators, corrections and details | Stored in the same record as the marks (schema versions 2, 3 and 4), merged into the catalogue at runtime | One atomic save for an entry and its mark; travels in the same backup file | A separate storage key (two saves, two backups); editing the embedded catalogue (needs a rebuild and a deploy) |
 | Persistence | `localStorage`, one versioned key, values `owned` or `wish` | A few kB; the synchronous API keeps the read-replay-write cycle simple | IndexedDB (not needed) |
 | Rendering | Rows built on first use; 100 at a time with "Show more" | About 6,000 rows with two buttons each are too many DOM nodes to build at start-up on a phone | Building all rows at once; virtual scrolling (complexity) |
 | Base | The DMC floss app's reviewed persistence, import and export code | Same needs; it already includes fixes from two independent reviews | Writing persistence again |
@@ -44,17 +44,21 @@ A catalogue entry, using short keys to keep the embedded catalogue small (about 
 The collection, stored under `calcinv.collection.v1` (the key name stays; the record carries its own schema version):
 
 ```json
-{ "schemaVersion": 3, "updatedAt": "2026-12-27T12:00:00.000Z",
+{ "schemaVersion": 4, "updatedAt": "2026-12-27T12:00:00.000Z",
   "items": { "08944": "owned", "m-curta-2": "wish", "u-mjk2x1q4abc": "owned" },
   "custom": { "u-mjk2x1q4abc": { "b": "Commodore", "m": "SR4148", "y": 1976, "f": "Pocket" } },
-  "corrections": { "08944": { "y": 1980 }, "m-curta-2": { "m": "Type II (late)", "f": "Hand-cranked" } } }
+  "corrections": { "08944": { "y": 1980 }, "m-curta-2": { "m": "Type II (late)", "f": "Hand-cranked" } },
+  "details": { "08944": { "q": 2, "c": "Good", "w": "yes", "s": "1234A", "d": "2024-05-01", "p": 45.5, "f": "Marktplaats", "t": "Box and manual" },
+               "m-curta-2": { "r": 1, "x": 800 } } }
 ```
 
 `custom` holds the calculators the user added: `b` brand and `m` model (required, at most 40 and 60 characters), `y` year (integer 1600 to 2100) and `f` type (at most 40 characters) optional. Text is cleaned of control and bidi characters and its whitespace collapsed. A brand that matches a catalogue brand (`casio`, `Texas Instruments`, `TI`, `Hewlett Packard`) is stored with that brand's name and joins its models; any other brand becomes a brand of its own (`x:<name>` in the brand filter).
 
 `corrections` holds the user's corrections to catalogue calculators, keyed by catalogue identifier (never `u-`): `m` model, `y` year and `f` type, each optional but at least one present, with the same limits as above. Only the fields that differ from the catalogue are stored; a correction without fields is removed, which restores the catalogue values. The brand cannot be corrected. A corrected calculator keeps its identifier and mark, and its catalogue entry stays available (`original`) to show and restore. Corrections for identifiers that a later catalogue no longer has are kept, like marks.
 
-Version 1 had no `custom`; the migration from 1 to 2 adds an empty one. Version 2 had no `corrections`; the migration from 2 to 3 adds an empty one. Stored older data is rewritten as version 3 on the next save. An older copy of the app that is still open then sees "newer" data and stops saving, as designed, until it is reloaded.
+`details` holds the user's own details per calculator, keyed by any identifier (catalogue or `u-`): `q` number owned (2 to 99; one is the default and is not stored), `c` condition (40 characters), `w` works (`yes`, `partly` or `no`), `s` serial number (40), `d` date bought (`YYYY-MM-DD`, from 1900), `p` price paid in euros, `f` bought from (60), `t` note (1,000 characters, lines kept); for the wishlist `r` priority (1 high, 2 medium, 3 low) and `x` the most the user would pay. Amounts are numbers from 0 with at most two decimals. Every field is optional; an entry without fields is removed. Details are kept when the mark changes (the form shows the copy fields for an owned calculator and the wishlist fields for a wished one), and are removed with an added calculator.
+
+Version 1 had no `custom`; the migration from 1 to 2 adds an empty one. Version 2 had no `corrections`; the migration from 2 to 3 adds an empty one. Version 3 had no `details`; the migration from 3 to 4 adds an empty one. Stored older data is rewritten as version 4 on the next save. An older copy of the app that is still open then sees "newer" data and stops saving, as designed, until it is reloaded.
 
 ## Persistence
 
@@ -70,10 +74,11 @@ These rules are carried over from the DMC app:
 New in this app:
 
 - **Web Locks.** Each save runs inside `navigator.locks.request(KEY, …)`, so saves from several tabs or windows run one at a time. Without Web Locks the app saves directly and keeps each saved change *unconfirmed*: it is applied on top of whatever is read, and saved again, until a re-read 300 to 600 ms later shows it stored (at most 10 rounds; after that the app warns). In that window a change to the same calculator made in another tab can be overridden. Chrome on Android has Web Locks, so this is only a fallback.
-- **Merge rule.** On import, *owned* wins over *wish*, so a merge never removes an owned mark. User-added calculators are merged by identifier: ones not present are added, ones already present are kept as they are. *Replace* and *Clear* also replace or remove the added calculators; deleting an added calculator also removes its mark. Corrections follow the same rule as added calculators: a merge adds the missing ones and keeps the user's own; restoring the catalogue values keeps the mark.
-- **Operations.** Adding or editing a user calculator is a `custom` operation, correcting a catalogue calculator a `correct` operation (each with a `set` for its mark, saved together), replayed on freshly read storage like the other operations, and verified the same way without Web Locks.
-- **Limits.** An import file may hold at most 20,000 entries, 2,000 added calculators and 20,000 corrections, and a merge is refused if the result would exceed either. Stored data is never treated as damaged because of its size.
+- **Merge rule.** On import, *owned* wins over *wish*, so a merge never removes an owned mark. User-added calculators are merged by identifier: ones not present are added, ones already present are kept as they are. *Replace* and *Clear* also replace or remove the added calculators; deleting an added calculator also removes its mark. Corrections and details follow the same rule as added calculators: a merge adds the missing ones and keeps the user's own; restoring the catalogue values keeps the mark.
+- **Operations.** Adding or editing a user calculator is a `custom` operation, correcting a catalogue calculator a `correct` operation, the user's details a `details` operation (each with a `set` for its mark, saved together), replayed on freshly read storage like the other operations, and verified the same way without Web Locks.
+- **Limits.** An import file may hold at most 20,000 entries, 2,000 added calculators, 20,000 corrections and 20,000 details, and a merge is refused if the result would exceed either. Stored data is never treated as damaged because of its size.
 - **Damaged data at start-up.** If the stored collection cannot be read and this window has never read a good collection, the app copies it aside and turns saving off. It does not continue with an empty collection. The user can download the stored data or choose "Start with an empty collection". Saved copies can be downloaded one at a time, exactly as stored, so a readable copy can be imported again.
+- **Backup reminder.** The time of the last JSON backup made on this device is kept under `calcinv.lastbackup.v1`, outside the collection record. At start-up the app shows a reminder when the collection holds data and there was never a backup, or the last one is at least 30 days old and the collection changed after it. Manage shows the date of the last backup.
 - **Canonical keys only.** Import and storage keys must already be in canonical form, so `" 12345 "` cannot override `"12345"` in the same file.
 
 ## Offline behaviour and updates

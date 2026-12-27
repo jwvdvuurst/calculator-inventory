@@ -261,10 +261,11 @@ test("export, then import with merge (owned wins) and replace", async () => {
     await settle(page);
     const backup = await exportFile(page);
     assert.equal(backup.app, "calculator-inventory");
-    assert.equal(backup.schemaVersion, 3);
+    assert.equal(backup.schemaVersion, 4);
     assert.deepEqual(backup.items, { "m-curta-1": "owned" });
     assert.deepEqual(backup.custom, {});
     assert.deepEqual(backup.corrections, {});
+    assert.deepEqual(backup.details, {});
 
     // Current: curta-1 owned. Import: curta-1 wish, curta-2 wish.
     await importText(page, JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { "m-curta-1": "wish", "m-curta-2": "wish" } }));
@@ -407,7 +408,7 @@ test("one bad stored entry is skipped, the rest kept, the original copied aside"
 });
 
 test("data from a newer schema is never overwritten; it can be set aside", async () => {
-    const newer = JSON.stringify({ schemaVersion: 4, items: { "m-curta-1": "owned" }, custom: {}, extra: true });
+    const newer = JSON.stringify({ schemaVersion: 5, items: { "m-curta-1": "owned" }, custom: {}, extra: true });
     const init = { script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); } }, arg: [KEY, newer] };
     const { context, page } = await open({ init });
     assert.match(await page.textContent('[data-banner="stored"]'), /newer version/);
@@ -593,7 +594,7 @@ test("add a missing calculator: saved, listed, searchable, filterable, marked an
     await addCustom(page, { brand: "Commodore", model: "SR4148", year: "1976", type: "Pocket" }, "owned");
     await settle(page);
     const data = await stored(page);
-    assert.equal(data.schemaVersion, 3);
+    assert.equal(data.schemaVersion, 4);
     const [id] = Object.keys(data.custom);
     assert.match(id, /^u-[a-z0-9]{6,24}$/);
     assert.deepEqual(data.custom[id], { b: "Commodore", m: "SR4148", y: 1976, f: "Pocket" });
@@ -790,7 +791,7 @@ test("invalid added calculators in an import are rejected and change nothing", a
     await context.close();
 });
 
-test("a version 1 collection is migrated: marks kept, written back as version 3 on the next change", async () => {
+test("a version 1 collection is migrated: marks kept, written back as version 4 on the next change", async () => {
     const v1 = JSON.stringify({ schemaVersion: 1, updatedAt: "2026-12-24T12:00:00.000Z", items: { "m-curta-1": "owned" } });
     const init = { script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); } }, arg: [KEY, v1] };
     const { context, page, problems } = await open({ init });
@@ -801,7 +802,7 @@ test("a version 1 collection is migrated: marks kept, written back as version 3 
     await addCustom(page, { brand: "Facit", model: "C1-13" }, "owned");
     await settle(page);
     const data = await stored(page);
-    assert.equal(data.schemaVersion, 3);
+    assert.equal(data.schemaVersion, 4);
     assert.equal(data.items["m-curta-1"], "owned");
     assert.deepEqual(data.corrections, {});
     assert.equal(Object.keys(data.custom).length, 1);
@@ -979,7 +980,7 @@ test("every row has an Edit button; correcting a catalogue calculator keeps its 
     await addCustom(page, { model: "41C (early)", year: "1980" }, "owned");
     await settle(page);
     let data = await stored(page);
-    assert.equal(data.schemaVersion, 3);
+    assert.equal(data.schemaVersion, 4);
     assert.deepEqual(data.corrections, { [id]: { m: "41C (early)", y: 1980 } });
     assert.deepEqual(data.items, { [id]: "owned" });
     assert.deepEqual(data.custom, {});
@@ -1066,7 +1067,7 @@ test("corrections travel in backups: merge adds and keeps, replace replaces, cle
     await context.close();
 });
 
-test("a version 2 collection is migrated to version 3 without changes to marks or added calculators", async () => {
+test("a version 2 collection is migrated to version 4 without changes to marks or added calculators", async () => {
     const v2 = JSON.stringify({ schemaVersion: 2, updatedAt: "2026-12-26T12:00:00.000Z", items: { "m-curta-1": "owned", "u-good01": "wish" },
         custom: { "u-good01": { b: "Facit", m: "C1-13" } } });
     const init = { script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); } }, arg: [KEY, v2] };
@@ -1077,7 +1078,7 @@ test("a version 2 collection is migrated to version 3 without changes to marks o
     await button(page, "m-curta-2", "own").click();
     await settle(page);
     const data = await stored(page);
-    assert.equal(data.schemaVersion, 3);
+    assert.equal(data.schemaVersion, 4);
     assert.deepEqual(data.items, { "m-curta-1": "owned", "m-curta-2": "owned", "u-good01": "wish" });
     assert.deepEqual(data.custom, { "u-good01": { b: "Facit", m: "C1-13" } });
     assert.deepEqual(data.corrections, {});
@@ -1172,5 +1173,212 @@ test("export list: owned and wishlist as text, by brand and model, with year and
         window.CALCINV.state().catalogue, new Date(2026, 11, 27)));
     assert.equal(empty, "Calculator collection, 27 December 2026\n\nOwned (0)\n=========\n(none)\n\nWishlist (0)\n============\n(none)\n");
     await assertClean(problems);
+    await context.close();
+});
+
+// ---------------------------------------------------------------------------
+// The user's own details (schema version 4), entry filter, backup reminder
+// ---------------------------------------------------------------------------
+
+const seeded = (value, extra) => ({ script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1");
+    localStorage.setItem(a[0], a[1]); if (a[2]) { localStorage.setItem("calcinv.lastbackup.v1", a[2]); } } }, arg: [KEY, value, extra || null] });
+
+async function fillDetails(page, d) {
+    for (const [field, value] of Object.entries(d)) {
+        if (field === "works") { await page.check(`input[name="d-works"][value="${value}"]`, { force: true }); }
+        else if (field === "prio") { await page.check(`input[name="d-prio"][value="${value}"]`, { force: true }); }
+        else { await page.fill(`#d-${field}`, value); }
+    }
+}
+
+test("details for an owned and a wished calculator: stored, shown, counted, filtered, kept per status, removed when emptied", async () => {
+    const { context, page, problems } = await open();
+    await search(page, "HP 41C");
+    const id = await idOf(page, "HP 41C");
+    await page.click(`#list button[data-edit="${id}"]`);
+    await page.waitForSelector("#custom-dialog[open]");
+    assert.equal(await page.isHidden("#owned-details"), true, "no mark: no copy details");
+    await page.check('input[name="custom-status"][value="owned"]', { force: true });
+    assert.equal(await page.isVisible("#owned-details"), true);
+    assert.equal(await page.isHidden("#wish-details"), true);
+    // Invalid values are refused with a message; nothing is stored.
+    for (const [d, pattern] of [[{ qty: "0" }, /number owned/], [{ qty: "x" }, /number owned/], [{ qty: "", price: "12.345" }, /amount/], [{ price: "abc" }, /amount/]]) {
+        await fillDetails(page, d);
+        await page.click("#custom-save");
+        assert.match(await page.textContent("#custom-error"), pattern);
+    }
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), KEY), null);
+    await fillDetails(page, { qty: "2", cond: "Good", works: "yes", serial: " 1234A ", date: "2024-05-01", price: "€ 45,50", from: "Marktplaats",
+        note: "Line one\n\n\n  Line   two  " });
+    await page.click("#custom-save");
+    await settle(page);
+    let data = await stored(page);
+    assert.equal(data.schemaVersion, 4);
+    assert.deepEqual(data.details, { [id]: { q: 2, c: "Good", w: "yes", s: "1234A", d: "2024-05-01", p: 45.5, f: "Marktplaats", t: "Line one\n\nLine two" } });
+    assert.deepEqual(data.corrections, {}, "details alone are not a correction");
+    assert.deepEqual(data.items, { [id]: "owned" });
+    assert.equal(await page.locator("#list li .meta.extra").first().textContent(), "2 owned · Good · works · note");
+    assert.match(await page.textContent("#stat-added"), /Counting duplicates you own 2 calculators/);
+    assert.equal((await stats(page)).owned, "1");
+    // The entries filter finds it.
+    await search(page, "");
+    await page.selectOption("#entries", "details");
+    assert.deepEqual(await shownIds(page), [id]);
+    // Reopened: the values are back; as a wish, the wishlist fields show and the copy details are kept.
+    await page.click(`#list button[data-edit="${id}"]`);
+    await page.waitForSelector("#custom-dialog[open]");
+    assert.deepEqual(await Promise.all(["qty", "cond", "serial", "date", "price", "from", "note"].map((f) => page.inputValue(`#d-${f}`))),
+        ["2", "Good", "1234A", "2024-05-01", "45.50", "Marktplaats", "Line one\n\nLine two"]);
+    assert.equal(await page.isChecked('input[name="d-works"][value="yes"]'), true);
+    await page.check('input[name="custom-status"][value="wish"]', { force: true });
+    assert.equal(await page.isVisible("#wish-details"), true);
+    assert.equal(await page.isHidden("#owned-details"), true);
+    await fillDetails(page, { prio: "1", max: "60" });
+    await page.click("#custom-save");
+    await settle(page);
+    data = await stored(page);
+    assert.deepEqual(data.details[id], { q: 2, c: "Good", w: "yes", s: "1234A", d: "2024-05-01", p: 45.5, f: "Marktplaats", r: 1, x: 60, t: "Line one\n\nLine two" });
+    assert.equal(await page.locator("#list li .meta.extra").first().textContent(), "high priority · up to €60.00 · note");
+    assert.equal(await page.textContent("#stat-added"), "", "duplicates count only when owned");
+    // Emptying every field removes the details.
+    await page.click(`#list button[data-edit="${id}"]`);
+    await page.waitForSelector("#custom-dialog[open]");
+    await page.check('input[name="custom-status"][value="owned"]', { force: true });
+    await fillDetails(page, { qty: "", cond: "", works: "", serial: "", date: "", price: "", from: "", note: "" });
+    await page.check('input[name="custom-status"][value="wish"]', { force: true });
+    await fillDetails(page, { prio: "", max: "" });
+    await page.click("#custom-save");
+    await settle(page);
+    assert.deepEqual((await stored(page)).details, {});
+    assert.equal(await page.locator("#list li .meta.extra").first().isHidden(), true);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("details of an added calculator are saved with it and deleted with it; the entries filter shows added and corrected ones", async () => {
+    const { context, page, problems } = await open();
+    await page.click("#add-custom");
+    await page.waitForSelector("#custom-dialog[open]");
+    assert.equal(await page.isVisible("#owned-details"), true, "a new calculator starts as owned");
+    await fillDetails(page, { qty: "3", price: "10" });
+    await addCustom(page, { brand: "Acme", model: "X1" });
+    await settle(page);
+    const [id] = await customIds(page);
+    assert.deepEqual((await stored(page)).details, { [id]: { q: 3, p: 10 } });
+    await search(page, "curta type ii");
+    await page.click('#list button[data-edit="m-curta-2"]');
+    await addCustom(page, { year: "1955" });
+    await settle(page);
+    await search(page, "");
+    await page.selectOption("#entries", "added");
+    assert.deepEqual(await shownIds(page), [id]);
+    await page.selectOption("#entries", "corrected");
+    assert.deepEqual(await shownIds(page), ["m-curta-2"]);
+    await page.selectOption("#entries", "added");
+    await page.click(`#list button[data-edit="${id}"]`);
+    await page.click("#custom-delete");
+    await settle(page);
+    const data = await stored(page);
+    assert.deepEqual([data.custom, data.items, data.details], [{}, {}, {}]);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("export list shows the details; details travel in backups; invalid details are rejected", async () => {
+    const v4 = JSON.stringify({ schemaVersion: 4, updatedAt: "2026-12-27T10:00:00.000Z", items: { "m-curta-1": "owned", "m-curta-2": "wish" }, custom: {}, corrections: {},
+        details: { "m-curta-1": { q: 2, c: "Very good", w: "partly", s: "12345", d: "2025-03-08", p: 450, f: "Auction", t: "Box and manual" },
+            "m-curta-2": { r: 2, x: 800 } } });
+    const { context, page, problems } = await open({ init: seeded(v4, "2026-12-27T11:00:00.000Z") });
+    const text = await page.evaluate(() => window.CALCINV.Transfer.listText(window.CALCINV.state().collection, window.CALCINV.state().catalogue, new Date(2026, 11, 27)));
+    const [one, two] = await page.evaluate(() => ["m-curta-1", "m-curta-2"].map((i) => window.CALCINV.state().catalogue.byId.get(i).title));
+    assert.match(text, new RegExp(one + " — .* — 2 owned\n    Very good, partly works, serial 12345\n    Bought on 8 March 2025 for €450\\.00 from Auction\n    Note: Box and manual\n"));
+    assert.match(text, new RegExp(two + " — .*\n    medium priority, up to €800\\.00\n"));
+    // Backups: merge adds and keeps, replace replaces.
+    const backup = await exportFile(page);
+    assert.deepEqual(backup.details, JSON.parse(v4).details);
+    const other = { app: "calculator-inventory", schemaVersion: 4, items: {}, custom: {}, corrections: {},
+        details: { "m-curta-1": { c: "Poor" }, "08944": { t: "Seen at a fair" } } };
+    await importText(page, JSON.stringify(other));
+    await page.waitForSelector("#import-review:not([hidden])");
+    assert.match(await page.textContent("#import-summary-title"), /your details for 2 calculator/);
+    assert.match(await page.textContent("#import-summary"), /Your details: merge adds them for 1 calculator\(s\) and keeps all of yours/);
+    await page.click("#import-merge");
+    await settle(page);
+    assert.deepEqual((await stored(page)).details, Object.assign({ "08944": { t: "Seen at a fair" } }, JSON.parse(v4).details));
+    await importText(page, JSON.stringify(other));
+    await page.waitForSelector("#import-review:not([hidden])");
+    await page.click("#import-replace");
+    await settle(page);
+    assert.deepEqual((await stored(page)).details, other.details);
+    const file = (details) => JSON.stringify({ app: "calculator-inventory", schemaVersion: 4, items: {}, details });
+    const before = await page.evaluate((k) => localStorage.getItem(k), KEY);
+    for (const [bad, pattern] of [
+        [JSON.stringify({ app: "calculator-inventory", schemaVersion: 4, items: {}, details: [] }), /‘details’ part is invalid/],
+        [file({ "m-curta-1": {} }), /Invalid details: m-curta-1/],
+        [file({ "m-curta-1": { q: 1 } }), /Invalid details/],
+        [file({ "m-curta-1": { q: 100 } }), /Invalid details/],
+        [file({ "m-curta-1": { w: "maybe" } }), /Invalid details/],
+        [file({ "m-curta-1": { d: "2025-02-30" } }), /Invalid details/],
+        [file({ "m-curta-1": { p: -1 } }), /Invalid details/],
+        [file({ "m-curta-1": { p: 1.005 } }), /Invalid details/],
+        [file({ "m-curta-1": { r: 4 } }), /Invalid details/],
+        [file({ "m-curta-1": { t: "x".repeat(1001) } }), /Invalid details/],
+        [file({ "m-curta-1": { z: 1 } }), /Invalid details/],
+        [file({ "bad id": { c: "Good" } }), /Invalid details/]
+    ]) {
+        await importText(page, bad);
+        await page.waitForSelector('[data-banner="import"]');
+        assert.match(await page.textContent('[data-banner="import"]'), pattern, bad);
+        assert.equal(await page.evaluate((k) => localStorage.getItem(k), KEY), before);
+        await page.evaluate(() => document.querySelector('[data-banner="import"]').remove());
+    }
+    await assertClean(problems);
+    await context.close();
+});
+
+test("a version 3 collection is migrated to version 4 with its corrections kept", async () => {
+    const v3 = JSON.stringify({ schemaVersion: 3, items: { "m-curta-1": "owned" }, custom: {}, corrections: { "m-curta-1": { y: 1950 } } });
+    const { context, page, problems } = await open({ init: seeded(v3) });
+    assert.equal(await page.locator('[data-banner="stored"]').count(), 0);
+    await search(page, "curta type ii");
+    await button(page, "m-curta-2", "wish").click();
+    await settle(page);
+    const data = await stored(page);
+    assert.equal(data.schemaVersion, 4);
+    assert.deepEqual(data.corrections, { "m-curta-1": { y: 1950 } });
+    assert.deepEqual(data.details, {});
+    await assertClean(problems);
+    await context.close();
+});
+
+test("backup reminder: shown when there is data and no recent backup since a change; a backup clears it", async () => {
+    // Empty collection: no reminder.
+    let { context, page, problems } = await open();
+    assert.equal(await page.locator('[data-banner="backup"]').count(), 0);
+    assert.equal(await page.textContent("#backup-status"), "No backup made on this device yet.");
+    await context.close();
+    // Data and never a backup: reminder; "Later" hides it; a backup removes it and is remembered.
+    const data = JSON.stringify({ schemaVersion: 4, updatedAt: "2026-12-01T10:00:00.000Z", items: { "m-curta-1": "owned" } });
+    ({ context, page, problems } = await open({ init: seeded(data) }));
+    assert.match(await page.textContent('[data-banner="backup"]'), /not made a backup on this device yet/);
+    await page.click('[data-banner="backup"] button:has-text("Later")');
+    assert.equal(await page.locator('[data-banner="backup"]').count(), 0);
+    await exportFile(page);
+    assert.match(await page.textContent("#backup-status"), /^Last backup on this device: .* \(today\)\.$/);
+    await page.reload();
+    await page.waitForSelector("#list li");
+    assert.equal(await page.locator('[data-banner="backup"]').count(), 0);
+    await assertClean(problems);
+    await context.close();
+    // An old backup and a change since: reminder with the age. An old backup without a change since: none.
+    const old = new Date(Date.now() - 40 * 86400000).toISOString();
+    const changed = JSON.stringify({ schemaVersion: 4, updatedAt: new Date(Date.now() - 86400000).toISOString(), items: { "m-curta-1": "owned" } });
+    ({ context, page } = await open({ init: seeded(changed, old) }));
+    assert.match(await page.textContent('[data-banner="backup"]'), /last backup is 40 days old/);
+    assert.match(await page.textContent("#backup-status"), /\(40 days ago\)/);
+    await context.close();
+    const unchanged = JSON.stringify({ schemaVersion: 4, updatedAt: new Date(Date.now() - 50 * 86400000).toISOString(), items: { "m-curta-1": "owned" } });
+    ({ context, page } = await open({ init: seeded(unchanged, old) }));
+    assert.equal(await page.locator('[data-banner="backup"]').count(), 0);
     await context.close();
 });

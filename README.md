@@ -12,6 +12,9 @@ It has no backend, no account and no analytics. Your collection stays in the bro
 - Filters for owned, wishlist, brand, type (pocket, desktop, credit card and so on) and decade. Sort by brand and model, model, oldest first or newest first.
 - **Add a calculator** that is not in the catalogue: brand, model, and optionally year and type. A search with no results offers to add it, filled in from the search. Added calculators can be edited and deleted, appear in search, filters and counts, and are included in backups. **Find year** searches the web for when one was introduced.
 - **Correct a catalogue calculator** with **Edit**: model name, year and type. Corrections are shown instead of the catalogue values, are included in backups, and **Restore catalogue values** undoes them.
+- **Your own details** per calculator, in the same form: number owned, condition, whether it works, serial number, date and price bought, where from, and a note; for the wishlist a priority and the most you would pay. They are shown in the list, included in backups and in the exported list.
+- Filter on **Entries**: added by you, corrected by you, or with your details.
+- A **backup reminder** when the last backup is a month old and the collection has changed since (or there was never one).
 - In the app installed on Android, links open in the browser app (or the site's own app), not in a tab on top of the app.
 - Wishlist items show ready-made **Marktplaats** and **eBay** searches: the model plus *rekenmachine* (Marktplaats) or *calculator* (eBay), and *vintage* when the model is more than 20 years old. A link opens the marketplace's website; the app itself sends nothing.
 - Each calcuseum model links to its calcuseum page.

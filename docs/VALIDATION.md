@@ -4,6 +4,16 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-27: export list as text
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Data, static and generator tests | 22/22 | pass |
+| Browser tests | 52/52 (one new) | pass |
+| Export list on the owner's phone (share sheet with a `.txt` file) | not reported yet | not-run |
+
+The new test seeds a collection with a catalogue calculator, a corrected one, an added one and an identifier not in the catalogue. It checks the exact text: sections, order by brand and model, year (or "year unknown") and type, the corrected year, the list of unknown identifiers, and the file for an empty collection.
+
 ## Change of 2026-12-27: corrections to catalogue calculators, year search, links on Android, author line
 
 | Check | Result | Status |
@@ -11,7 +21,8 @@ State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and 
 | Data, static and generator tests | 22/22 (the author link is created by script, so the markup still holds no remote address) | pass |
 | Browser tests | 51/51 (45 earlier tests, five updated for schema version 3 and the year-search link, plus 6 new) | pass |
 | Independent or adversarial review of this change | not done | not-run |
-| Corrections, **Find year** and the intent links on the owner's phone | not reported yet | not-run |
+| Update and intent links on the owner's Android phone after deploying `c673c73` | Reported by the owner on 2026-12-27: the update arrived and links open in Chrome, not in a tab over the app | pass |
+| Corrections and **Find year** on the owner's phone | not reported yet | not-run |
 
 New tests cover: an Edit button on every row; correcting a catalogue calculator (only the differences are stored, the brand is read-only, unchanged saves store nothing, the decade filter follows, kept after a reload, restore keeps the mark, an empty year or type keeps the catalogue's); corrections in merge, replace and clear, and invalid corrections in imports; migration of version 2 data; a correction in two tabs without Web Locks; the form's year search; and intent links when the page runs as an installed app with an Android user agent (both simulated).
 

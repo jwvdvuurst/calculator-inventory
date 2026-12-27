@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZUXcVWTkaA7qTmPRaMwB9cm5OdbP8CorJvlpkkD+N/Y='; style-src 'sha256-gRd88i367nyf0kmwIKXyfBQzGrDkp8VcErVwhXOpk+0='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-aE7au3Q5wroKMDJFAnH2v8uqCaP64D0rOxUu4dua9bs='; style-src 'sha256-gRd88i367nyf0kmwIKXyfBQzGrDkp8VcErVwhXOpk+0='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="51bb878034a569f5">
+<meta name="app-version" content="88635cbce97a4975">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -245,6 +245,15 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 <div class="actions">
                     <button type="button" class="primary" id="export">Export collection</button>
                     <button type="button" class="link" id="export-download">Download as file</button>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h3>Export list</h3>
+                <p>A readable text file of your owned calculators and your wishlist, by brand and model, with year and type. For reading, printing or sharing; it cannot be imported again.</p>
+                <div class="actions">
+                    <button type="button" class="primary" id="export-list">Export list</button>
+                    <button type="button" class="link" id="export-list-download">Download as file</button>
                 </div>
             </div>
 
@@ -861,10 +870,35 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             link.remove();
             setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
         },
+        /**
+         * The owned calculators and the wishlist as readable text: one line per calculator, sorted by
+         * brand and model, with year and type. Identifiers not in the catalogue are listed at the end.
+         */
+        listText(collection, catalogue, date) {
+            const groups = { owned: [], wish: [] };
+            const unknown = [];
+            collection.items.forEach(function (status, id) {
+                const calc = catalogue.byId.get(id);
+                if (calc) { groups[status].push(calc); } else { unknown.push(id); }
+            });
+            const line = function (c) { return [c.title, c.yearText || "year unknown"].concat(c.form ? [c.form] : []).join(" — "); };
+            const section = function (title, list) {
+                const head = title + " (" + NUMBER.format(list.length) + ")";
+                return [head, "=".repeat(head.length)].concat(list.length ? list.sort(Query.comparators.brand).map(line) : ["(none)"]);
+            };
+            let lines = ["Calculator collection, " + date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }), ""]
+                .concat(section("Owned", groups.owned), [""], section("Wishlist", groups.wish));
+            if (unknown.length) {
+                lines = lines.concat(["", "Not in this catalogue (" + NUMBER.format(unknown.length) + ")"], unknown.sort());
+            }
+            return lines.join("\n") + "\n";
+        },
+        listFilename(date) { return Transfer.filename(date).replace("calculator-collection-", "calculator-list-").replace(/\.json$/, ".txt"); },
         /** Share sheet where supported, else a download. */
-        async exportFile(text, name) {
+        async exportFile(text, name, type) {
+            const mime = type || "application/json";
             if (typeof File === "function" && navigator.canShare && navigator.share) {
-                const file = new File([text], name, { type: "application/json" });
+                const file = new File([text], name, { type: mime });
                 let shareable = false;
                 try { shareable = navigator.canShare({ files: [file] }); } catch (error) { shareable = false; }
                 if (shareable) {
@@ -876,7 +910,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                     }
                 }
             }
-            Transfer.download(text, name, "application/json");
+            Transfer.download(text, name, mime);
             return "downloaded";
         },
         async readFile(file) {
@@ -1515,6 +1549,18 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         }
     }
 
+    async function exportList(forceDownload) {
+        const now = new Date();
+        const text = Transfer.listText(State.collection, State.catalogue, now);
+        const name = Transfer.listFilename(now);
+        try {
+            const how = forceDownload ? (Transfer.download(text, name, "text/plain"), "downloaded") : await Transfer.exportFile(text, name, "text/plain");
+            if (how !== "cancelled") { View.banner("export", "List made: " + name, false); }
+        } catch (error) {
+            View.banner("export", "Export failed. Try ‘Download as file’.", true);
+        }
+    }
+
     function resetImport() {
         State.pendingImport = null;
         $("import-review").hidden = true;
@@ -1899,6 +1945,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         $("copy-wishlist").addEventListener("click", copyWishlist);
         $("export").addEventListener("click", function () { exportCollection(false); });
         $("export-download").addEventListener("click", function () { exportCollection(true); });
+        $("export-list").addEventListener("click", function () { exportList(false); });
+        $("export-list-download").addEventListener("click", function () { exportList(true); });
         $("import-file").addEventListener("change", onImportFile);
         $("import-merge").addEventListener("click", function () { applyImport("merge"); });
         $("import-replace").addEventListener("click", function () { applyImport("replace"); });

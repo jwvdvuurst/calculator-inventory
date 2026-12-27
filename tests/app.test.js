@@ -1149,3 +1149,28 @@ test("in the app installed on Android, links are Android intents that open the b
     await assertClean(problems);
     await context.close();
 });
+
+test("export list: owned and wishlist as text, by brand and model, with year and type; corrections used; unknown ids listed", async () => {
+    const seed = JSON.stringify({ schemaVersion: 3, items: { "m-curta-1": "owned", "u-good01": "owned", "m-curta-2": "wish", "999999": "owned" },
+        custom: { "u-good01": { b: "Acme", m: "X1" } }, corrections: { "m-curta-1": { y: 1950 } } });
+    const init = { script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); } }, arg: [KEY, seed] };
+    const { context, page, problems } = await open({ init });
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#export-list-download")]);
+    assert.match(download.suggestedFilename(), /^calculator-list-\d{4}-\d{2}-\d{2}\.txt$/);
+    const text = fs.readFileSync(await download.path(), "utf8");
+    const c = await page.evaluate(() => ["m-curta-1", "m-curta-2"].map((id) => window.CALCINV.state().catalogue.byId.get(id))
+        .map((x) => ({ title: x.title, year: x.yearText, form: x.form })));
+    const line = (x) => [x.title, x.year || "year unknown"].concat(x.form ? [x.form] : []).join(" — ");
+    assert.equal(c[0].year, "1950", "the correction is used");
+    const lines = text.split("\n");
+    assert.match(lines[0], /^Calculator collection, \d{1,2} [A-Z][a-z]+ \d{4}$/);
+    assert.deepEqual(lines.slice(1), ["", "Owned (2)", "=========", "Acme X1 — year unknown", line(c[0]), "",
+        "Wishlist (1)", "============", line(c[1]), "", "Not in this catalogue (1)", "999999", ""]);
+    assert.match(await page.textContent('[data-banner="export"]'), /List made: calculator-list-/);
+    // An empty collection still gives a readable file.
+    const empty = await page.evaluate(() => window.CALCINV.Transfer.listText(window.CALCINV.Collection.empty(),
+        window.CALCINV.state().catalogue, new Date(2026, 11, 27)));
+    assert.equal(empty, "Calculator collection, 27 December 2026\n\nOwned (0)\n=========\n(none)\n\nWishlist (0)\n============\n(none)\n");
+    await assertClean(problems);
+    await context.close();
+});

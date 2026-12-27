@@ -17,6 +17,7 @@ It has no backend, no account and no analytics. Your collection stays in the bro
 - Each calcuseum model links to its calcuseum page.
 - Copy the wishlist as text.
 - Backup: export to JSON (share sheet or download), import with validation and a choice of *merge* or *replace*, and clear with confirmation.
+- **Export list**: a readable text file of the owned calculators and the wishlist, sorted by brand and model, with year and type (your corrections included). It is for reading and sharing, not for importing.
 - Installable from Chrome as an app with its own icon, and it starts without a network once installed.
 - Light and dark mode, 44 px touch targets, and screen-reader labels.
 

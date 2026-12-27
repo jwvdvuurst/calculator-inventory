@@ -4,6 +4,19 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-27: corrections to catalogue calculators, year search, links on Android, author line
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Data, static and generator tests | 22/22 (the author link is created by script, so the markup still holds no remote address) | pass |
+| Browser tests | 51/51 (45 earlier tests, five updated for schema version 3 and the year-search link, plus 6 new) | pass |
+| Independent or adversarial review of this change | not done | not-run |
+| Corrections, **Find year** and the intent links on the owner's phone | not reported yet | not-run |
+
+New tests cover: an Edit button on every row; correcting a catalogue calculator (only the differences are stored, the brand is read-only, unchanged saves store nothing, the decade filter follows, kept after a reload, restore keeps the mark, an empty year or type keeps the catalogue's); corrections in merge, replace and clear, and invalid corrections in imports; migration of version 2 data; a correction in two tabs without Web Locks; the form's year search; and intent links when the page runs as an installed app with an Android user agent (both simulated).
+
+Not verified: what Chrome on Android actually does with the intent links from the installed app. The intent has no fixed package, so Android picks the default browser, or an app that handles the site (such as the eBay or Marktplaats app). If Chrome keeps such links inside the app, step 5 of the checklist will show it. Google is used for the year search; its results were not checked for quality.
+
 ## Change of 2026-12-26: catalogue extended from the collector list
 
 | Check | Result | Status |
@@ -12,7 +25,7 @@ State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and 
 | Catalogue generation | 5,919 calculators; identifiers of at most 40 characters are now enforced | pass |
 | Data, static and generator tests | 22/22 (new: brands match the app, collector entries present and traceable to the list's checksum) | pass |
 | Browser tests | 45/45; three tests changed because Commodore is now a catalogue brand | pass |
-| Physical Android phone | not run | not-run |
+| Owner's Android phone after deploying `ee50bce` | Reported by the owner on 2026-12-26: the update arrived and the new brands are visible | pass |
 
 Found during testing: one generated identifier had 42 characters. The app accepts at most 40, so it rejected the whole catalogue and showed no list. The import now shortens identifiers and the generator rejects longer ones.
 
@@ -132,8 +145,9 @@ Use the phone that will run the app, in Chrome (not Incognito), with the app at 
 2. Search `HP 41`, `fx-82`, `ti 30` and `curta`. The first result should be HP 41C (or 41CV), Casio FX82, TI 30 and a Curta.
 3. Tap **Owned** on two models and **Wish** on Curta Type II. Check the counters.
 4. Open Chrome's menu → **Install app**. Check the icon and the name "Calculators" on the home screen. Open the app from the icon: it should show the same marks.
-5. In the app, tap the **Marktplaats** and **eBay** links of the Curta Type II. Check that each opens a sensible search (with *vintage rekenmachine* or *vintage calculator*), then return to the app.
-5a. Search for a model that is not listed, tap **Add it yourself**, complete the form with the on-screen keyboard and save. Check that it is listed as *added by you*, then edit and delete it.
+5. In the app, tap the **Marktplaats** and **eBay** links of the Curta Type II. Check that each opens a sensible search (with *vintage rekenmachine* or *vintage calculator*) in the browser app or the site's own app, not in a tab on top of this app. Then return to the app.
+5a. Search for a model that is not listed, tap **Add it yourself**, complete the form with the on-screen keyboard and save. Check that it is listed as *added by you*, that **Find year** opens a web search, then edit and delete it.
+5b. Tap **Edit** on a catalogue calculator, change its year and save. Check that it shows *corrected by you* with the new year, then open it again and tap **Restore catalogue values**.
 6. Tap **Manage → Export collection**. Check that the share sheet opens and save the file (for example to Drive or Files).
 7. Remove one mark, import the saved file with **Merge**, and check that the mark is back.
 8. Turn on airplane mode, close the app completely (swipe it away), and open it from the icon. It should open with your marks.

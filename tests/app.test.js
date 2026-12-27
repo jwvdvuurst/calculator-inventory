@@ -261,9 +261,10 @@ test("export, then import with merge (owned wins) and replace", async () => {
     await settle(page);
     const backup = await exportFile(page);
     assert.equal(backup.app, "calculator-inventory");
-    assert.equal(backup.schemaVersion, 2);
+    assert.equal(backup.schemaVersion, 3);
     assert.deepEqual(backup.items, { "m-curta-1": "owned" });
     assert.deepEqual(backup.custom, {});
+    assert.deepEqual(backup.corrections, {});
 
     // Current: curta-1 owned. Import: curta-1 wish, curta-2 wish.
     await importText(page, JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { "m-curta-1": "wish", "m-curta-2": "wish" } }));
@@ -406,7 +407,7 @@ test("one bad stored entry is skipped, the rest kept, the original copied aside"
 });
 
 test("data from a newer schema is never overwritten; it can be set aside", async () => {
-    const newer = JSON.stringify({ schemaVersion: 3, items: { "m-curta-1": "owned" }, custom: {}, extra: true });
+    const newer = JSON.stringify({ schemaVersion: 4, items: { "m-curta-1": "owned" }, custom: {}, extra: true });
     const init = { script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); } }, arg: [KEY, newer] };
     const { context, page } = await open({ init });
     assert.match(await page.textContent('[data-banner="stored"]'), /newer version/);
@@ -592,7 +593,7 @@ test("add a missing calculator: saved, listed, searchable, filterable, marked an
     await addCustom(page, { brand: "Commodore", model: "SR4148", year: "1976", type: "Pocket" }, "owned");
     await settle(page);
     const data = await stored(page);
-    assert.equal(data.schemaVersion, 2);
+    assert.equal(data.schemaVersion, 3);
     const [id] = Object.keys(data.custom);
     assert.match(id, /^u-[a-z0-9]{6,24}$/);
     assert.deepEqual(data.custom[id], { b: "Commodore", m: "SR4148", y: 1976, f: "Pocket" });
@@ -616,11 +617,12 @@ test("add a missing calculator: saved, listed, searchable, filterable, marked an
     await page.selectOption("#brand", "");
     await search(page, "sr-4148");
     assert.equal(await firstTitle(page), "Commodore SR4148");
-    // Wish: marketplace links use the brand name; there is no calcuseum link.
+    // Wish: marketplace links use the brand name; there is no calcuseum link, but a web search for the year.
     await button(page, id, "wish").click();
     await settle(page);
     const links = await page.$$eval("#list li:first-child .links a", (as) => as.map((a) => a.href));
-    assert.deepEqual(links, ["https://www.marktplaats.nl/q/Commodore%20SR4148%20vintage%20rekenmachine/",
+    assert.deepEqual(links, ["https://www.google.com/search?q=Commodore%20SR4148%20calculator%20year%20introduced",
+        "https://www.marktplaats.nl/q/Commodore%20SR4148%20vintage%20rekenmachine/",
         "https://www.ebay.com/sch/i.html?_nkw=Commodore%20SR4148%20vintage%20calculator"]);
     // Kept after a reload.
     await page.reload();
@@ -788,7 +790,7 @@ test("invalid added calculators in an import are rejected and change nothing", a
     await context.close();
 });
 
-test("a version 1 collection is migrated: marks kept, written back as version 2 on the next change", async () => {
+test("a version 1 collection is migrated: marks kept, written back as version 3 on the next change", async () => {
     const v1 = JSON.stringify({ schemaVersion: 1, updatedAt: "2026-12-24T12:00:00.000Z", items: { "m-curta-1": "owned" } });
     const init = { script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); } }, arg: [KEY, v1] };
     const { context, page, problems } = await open({ init });
@@ -799,8 +801,9 @@ test("a version 1 collection is migrated: marks kept, written back as version 2 
     await addCustom(page, { brand: "Facit", model: "C1-13" }, "owned");
     await settle(page);
     const data = await stored(page);
-    assert.equal(data.schemaVersion, 2);
+    assert.equal(data.schemaVersion, 3);
     assert.equal(data.items["m-curta-1"], "owned");
+    assert.deepEqual(data.corrections, {});
     assert.equal(Object.keys(data.custom).length, 1);
     await assertClean(problems);
     await context.close();
@@ -945,3 +948,204 @@ for (const colorScheme of ["light", "dark"]) {
         await context.close();
     });
 }
+
+// ---------------------------------------------------------------------------
+// Corrections to catalogue calculators (schema version 3), year search, links
+// ---------------------------------------------------------------------------
+
+test("every row has an Edit button; correcting a catalogue calculator keeps its brand, shows and stores only the differences", async () => {
+    const { context, page, problems } = await open();
+    await search(page, "HP 41C");
+    const id = await idOf(page, "HP 41C");
+    const original = await page.evaluate((i) => { const c = window.CALCINV.state().catalogue.byId.get(i); return { year: c.year, form: c.form }; }, id);
+    assert.equal(await page.locator(`#list button[data-edit="${id}"]`).count(), 1);
+    assert.equal(await page.locator("#list li button[data-edit]").count(), await page.locator("#list li").count());
+    await page.click(`#list button[data-edit="${id}"]`);
+    await page.waitForSelector("#custom-dialog[open]");
+    assert.equal(await page.textContent("#custom-title"), "Edit calculator");
+    assert.equal(await page.inputValue("#custom-brand"), "HP");
+    assert.equal(await page.getAttribute("#custom-brand", "readonly"), "");
+    assert.equal(await page.inputValue("#custom-model"), "41C");
+    assert.equal(await page.inputValue("#custom-year"), String(original.year));
+    assert.equal(await page.isHidden("#custom-delete"), true);
+    assert.equal(await page.isHidden("#custom-restore"), true);
+    assert.equal(await page.isChecked('input[name="custom-status"][value=""]'), true);
+    // Saving unchanged stores nothing.
+    await page.click("#custom-save");
+    await settle(page);
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), KEY), null);
+    // Correct the year and model and mark it owned; the type stays the catalogue's.
+    await page.click(`#list button[data-edit="${id}"]`);
+    await addCustom(page, { model: "41C (early)", year: "1980" }, "owned");
+    await settle(page);
+    let data = await stored(page);
+    assert.equal(data.schemaVersion, 3);
+    assert.deepEqual(data.corrections, { [id]: { m: "41C (early)", y: 1980 } });
+    assert.deepEqual(data.items, { [id]: "owned" });
+    assert.deepEqual(data.custom, {});
+    assert.equal(await firstTitle(page), "HP 41C (early)");
+    assert.match(await page.locator("#list li .meta").first().textContent(), /^1980 · .*corrected by you/);
+    assert.match(await page.textContent("#stat-added"), /You corrected 1 catalogue calculator/);
+    assert.equal(await page.evaluate((i) => window.CALCINV.state().catalogue.byId.get(i).form, id), original.form);
+    // The decade filter follows the correction.
+    await search(page, "");
+    await page.selectOption("#decade", "1980");
+    await page.check('input[name="status"][value="owned"]', { force: true });
+    assert.deepEqual(await shownIds(page), [id]);
+    // Kept after a reload; the form shows the catalogue values and offers to restore them.
+    await page.reload();
+    await page.waitForSelector("#list li");
+    await search(page, "41C early");
+    await page.click(`#list button[data-edit="${id}"]`);
+    await page.waitForSelector("#custom-dialog[open]");
+    assert.equal(await page.inputValue("#custom-year"), "1980");
+    assert.match(await page.textContent("#custom-note"), new RegExp("Catalogue: HP 41C · " + original.year));
+    assert.equal(await page.isVisible("#custom-restore"), true);
+    await page.click("#custom-restore");
+    await settle(page);
+    data = await stored(page);
+    assert.deepEqual(data.corrections, {});
+    assert.deepEqual(data.items, { [id]: "owned" }, "restoring keeps the mark");
+    assert.equal(await firstTitle(page), "HP 41C");
+    assert.equal(await page.textContent("#stat-added"), "");
+    // An empty year or type keeps the catalogue's values; the model is required.
+    await page.click(`#list button[data-edit="${id}"]`);
+    await addCustom(page, { model: "" });
+    assert.match(await page.textContent("#custom-error"), /model/);
+    await addCustom(page, { model: "41C", year: "", type: "" });
+    await settle(page);
+    assert.deepEqual((await stored(page)).corrections, {});
+    await assertClean(problems);
+    await context.close();
+});
+
+test("corrections travel in backups: merge adds and keeps, replace replaces, clear removes; invalid ones are rejected", async () => {
+    const { context, page, problems } = await open();
+    await search(page, "curta type ii");
+    await page.click('#list button[data-edit="m-curta-2"]');
+    await addCustom(page, { year: "1955" }, "wish");
+    await settle(page);
+    const backup = await exportFile(page);
+    assert.deepEqual(backup.corrections, { "m-curta-2": { y: 1955 } });
+    const other = { app: "calculator-inventory", schemaVersion: 3, items: {}, custom: {},
+        corrections: { "m-curta-2": { y: 1960 }, "m-curta-1": { f: "Mechanical" } } };
+    await importText(page, JSON.stringify(other));
+    await page.waitForSelector("#import-review:not([hidden])");
+    assert.match(await page.textContent("#import-summary-title"), /corrections to 2 catalogue calculator/);
+    assert.match(await page.textContent("#import-summary"), /Corrections to catalogue calculators: merge adds 1 and keeps all of yours/);
+    await page.click("#import-merge");
+    await settle(page);
+    assert.deepEqual((await stored(page)).corrections, { "m-curta-1": { f: "Mechanical" }, "m-curta-2": { y: 1955 } });
+    await importText(page, JSON.stringify(backup));
+    await page.waitForSelector("#import-review:not([hidden])");
+    await page.click("#import-replace");
+    await settle(page);
+    assert.deepEqual((await stored(page)).corrections, backup.corrections);
+    await page.click("#reset");
+    await settle(page);
+    assert.deepEqual((await stored(page)).corrections, {});
+
+    const file = (corrections) => JSON.stringify({ app: "calculator-inventory", schemaVersion: 3, items: {}, custom: {}, corrections });
+    const before = await page.evaluate((k) => localStorage.getItem(k), KEY);
+    for (const [text, pattern] of [
+        [JSON.stringify({ app: "calculator-inventory", schemaVersion: 3, items: {}, corrections: [] }), /‘corrections’ part is invalid/],
+        [file({ "m-curta-1": {} }), /Invalid corrections: m-curta-1/],
+        [file({ "m-curta-1": { y: 1500 } }), /Invalid corrections/],
+        [file({ "m-curta-1": { m: "" } }), /Invalid corrections/],
+        [file({ "m-curta-1": { f: "x".repeat(41) } }), /Invalid corrections/],
+        [file({ "u-abcdef": { y: 1970 } }), /Invalid corrections: u-abcdef/],
+        [file({ "bad id": { y: 1970 } }), /Invalid corrections/]
+    ]) {
+        await importText(page, text);
+        await page.waitForSelector('[data-banner="import"]');
+        assert.match(await page.textContent('[data-banner="import"]'), pattern);
+        assert.equal(await page.evaluate((k) => localStorage.getItem(k), KEY), before);
+        await page.evaluate(() => document.querySelector('[data-banner="import"]').remove());
+    }
+    await assertClean(problems);
+    await context.close();
+});
+
+test("a version 2 collection is migrated to version 3 without changes to marks or added calculators", async () => {
+    const v2 = JSON.stringify({ schemaVersion: 2, updatedAt: "2026-12-26T12:00:00.000Z", items: { "m-curta-1": "owned", "u-good01": "wish" },
+        custom: { "u-good01": { b: "Facit", m: "C1-13" } } });
+    const init = { script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); } }, arg: [KEY, v2] };
+    const { context, page, problems } = await open({ init });
+    assert.equal(await page.locator('[data-banner="stored"]').count(), 0);
+    assert.deepEqual(await stats(page), { owned: "1", wish: "1", total: (total + 1).toLocaleString("en-GB") });
+    await search(page, "curta type ii");
+    await button(page, "m-curta-2", "own").click();
+    await settle(page);
+    const data = await stored(page);
+    assert.equal(data.schemaVersion, 3);
+    assert.deepEqual(data.items, { "m-curta-1": "owned", "m-curta-2": "owned", "u-good01": "wish" });
+    assert.deepEqual(data.custom, { "u-good01": { b: "Facit", m: "C1-13" } });
+    assert.deepEqual(data.corrections, {});
+    await assertClean(problems);
+    await context.close();
+});
+
+test("two tabs, and without Web Locks: a correction made in one tab appears in the other and settles", async () => {
+    const init = { script: () => { Object.defineProperty(Navigator.prototype, "locks", { get() { return undefined; } }); } };
+    const { context, page, problems } = await open({ init });
+    const other = await context.newPage();
+    await other.goto(baseUrl);
+    await other.waitForSelector("#list li");
+    await search(page, "curta type ii");
+    await page.click('#list button[data-edit="m-curta-2"]');
+    await addCustom(page, { type: "Hand-cranked" });
+    await settle(page);
+    await other.waitForFunction(() => window.CALCINV.state().catalogue.byId.get("m-curta-2").form === "Hand-cranked");
+    await page.waitForFunction(() => window.CALCINV.state().unconfirmed.length === 0, null, { timeout: 10000 });
+    assert.equal(await page.locator('[data-banner="save"]').count(), 0);
+    assert.deepEqual((await stored(page)).corrections, { "m-curta-2": { f: "Hand-cranked" } });
+    await assertClean(problems);
+    await context.close();
+});
+
+test("the add form offers a web search for the year once brand and model are filled in", async () => {
+    const { context, page, problems } = await open();
+    await page.click("#add-custom");
+    await page.waitForSelector("#custom-dialog[open]");
+    assert.equal(await page.isHidden("#custom-year-search"), true);
+    await page.fill("#custom-brand", "commodore");
+    await page.fill("#custom-model", "SR-4148");
+    const link = page.locator("#custom-year-search a");
+    assert.equal(await link.getAttribute("href"), "https://www.google.com/search?q=Commodore%20SR-4148%20calculator%20year%20introduced");
+    assert.equal(await link.getAttribute("target"), "_blank");
+    await page.fill("#custom-model", "");
+    assert.equal(await page.isHidden("#custom-year-search"), true);
+    await page.click("#custom-cancel");
+    await assertClean(problems);
+    await context.close();
+});
+
+test("in the app installed on Android, links are Android intents that open the browser app", async () => {
+    const intent = await (async () => {
+        const { context, page } = await open();
+        const result = await page.evaluate(() => window.CALCINV.Links.intent("https://www.ebay.com/sch/i.html?_nkw=HP%2041C%20calculator"));
+        // In a normal browser tab, links stay plain addresses that open in a new tab.
+        assert.equal(await page.getAttribute("#author a", "target"), "_blank");
+        await context.close();
+        return result;
+    })();
+    assert.equal(intent, "intent://www.ebay.com/sch/i.html?_nkw=HP%2041C%20calculator#Intent;scheme=https;action=android.intent.action.VIEW;" +
+        "category=android.intent.category.BROWSABLE;S.browser_fallback_url=https%3A%2F%2Fwww.ebay.com%2Fsch%2Fi.html%3F_nkw%3DHP%252041C%2520calculator;end");
+    const init = { script: () => {
+        Object.defineProperty(Navigator.prototype, "userAgent", { get() { return "Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/131.0 Mobile Safari/537.36"; } });
+        const real = window.matchMedia.bind(window);
+        window.matchMedia = (q) => (q === "(display-mode: standalone)" ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : real(q));
+    } };
+    const { context, page, problems } = await open({ init });
+    await search(page, "HP 41C");
+    const id = await idOf(page, "HP 41C");
+    await button(page, id, "wish").click();
+    await settle(page);
+    const links = await page.$$eval("#list li:first-child .links a", (as) => as.map((a) => [a.getAttribute("href"), a.getAttribute("target")]));
+    assert.equal(links.length, 3);
+    assert.ok(links.every(([href, target]) => href.startsWith("intent://") && href.endsWith(";end") && target === null), JSON.stringify(links));
+    assert.match(await page.getAttribute("#author a", "href"), /^intent:\/\/github\.com\/jwvdvuurst\/calculator-inventory#Intent;scheme=https;/);
+    assert.equal(await page.getAttribute("#author a", "target"), null);
+    await assertClean(problems);
+    await context.close();
+});

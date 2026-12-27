@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mi/gnhS0eIdKRHmK5tOhnuhOUeO6IamWiHiROUCdp2w='; style-src 'sha256-PLqlHlJSL8OfX6mS5FFEhp5UsTmvH5GbW5Hy1PbuQ8s='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZUXcVWTkaA7qTmPRaMwB9cm5OdbP8CorJvlpkkD+N/Y='; style-src 'sha256-gRd88i367nyf0kmwIKXyfBQzGrDkp8VcErVwhXOpk+0='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="28a12ef47f5fc6ef">
+<meta name="app-version" content="51bb878034a569f5">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -113,6 +113,8 @@ dialog h2 { margin-top: 0; }
     width: 100%; min-height: 48px; font: inherit; font-size: 16px; padding: 10px 12px;
     border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--text);
 }
+.field input[readonly] { background: transparent; border-style: dashed; }
+#custom-year-search { margin: -6px 0 10px; }
 .field-label { margin: 0 0 4px; }
 .form-error { color: var(--error-line); font-weight: 600; margin: 0 0 10px; }
 .empty p { margin: 0 0 8px; }
@@ -269,12 +271,14 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
 
             <div class="panel">
                 <h3>Good to know</h3>
-                <p>Your collection is stored only in this browser on this device, for this web address. Nothing is sent to the internet. The search links on wishlist items open the marketplace's own website.</p>
+                <p>Your collection is stored only in this browser on this device, for this web address. Nothing is sent to the internet. The search links on wishlist items open the marketplace's own website; in the installed app on Android, links open in your browser (or the site's own app), not inside this app.</p>
                 <p>Install the app from Chrome's menu (Install app, or Add to Home screen) and always open it from its icon. Do not use it in an Incognito tab: Chrome deletes the data when the tab closes.</p>
                 <p>Android or Chrome can delete website data, for example when you clear browsing data. Export a backup regularly.</p>
-                <p>Missing a model? Use ‘Add a calculator’ above the list. Calculators you add are stored with your collection and included in backups.</p>
+                <p>Missing a model? Use ‘Add a calculator’ above the list. Calculators you add are stored with your collection and included in backups; ‘Find year’ searches the web for when one was introduced.</p>
+                <p>Details wrong? ‘Edit’ on a catalogue calculator lets you correct its model name, year and type. Your corrections are shown instead of the catalogue's, are kept in backups, and can be undone with ‘Restore catalogue values’.</p>
                 <p>Catalogue: the CALCUSEUM listing of vintage electronic calculators (calcuseum.com); the Curta entries were added by hand; further models and brands from a collector's list compiled from calculator-museum.nl, oldcalculatormuseum.com, vintage-calculators.nl, electronixandmore.com and datamath.org. Brand names are trademarks of their owners; this app is not affiliated with them or with calcuseum.</p>
                 <p class="note" id="catalogue-version"></p>
+                <p class="note" id="author">Made by John van der Vuurst. Source code: </p>
             </div>
 
             <div class="panel" id="recovery" hidden>
@@ -293,7 +297,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
 <dialog id="custom-dialog" aria-labelledby="custom-title">
     <form id="custom-form" novalidate>
         <h2 id="custom-title">Add a calculator</h2>
-        <p class="note">For a model that is not in the list. It is saved with your collection and included in backups.</p>
+        <p class="note" id="custom-note">For a model that is not in the list. It is saved with your collection and included in backups.</p>
         <label class="field">Brand
             <input id="custom-brand" type="text" maxlength="40" list="brand-names" autocomplete="off" autocapitalize="words" required>
         </label>
@@ -303,6 +307,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         <label class="field">Year (optional)
             <input id="custom-year" type="text" inputmode="numeric" maxlength="4" autocomplete="off" pattern="[0-9]{4}">
         </label>
+        <p class="links" id="custom-year-search" hidden></p>
         <label class="field">Type (optional)
             <input id="custom-type" type="text" maxlength="40" list="form-names" autocomplete="off">
         </label>
@@ -318,6 +323,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             <button type="submit" class="primary" id="custom-save">Save</button>
             <button type="button" id="custom-cancel">Cancel</button>
             <button type="button" class="danger" id="custom-delete" hidden>Delete</button>
+            <button type="button" id="custom-restore" hidden>Restore catalogue values</button>
         </div>
     </form>
 </dialog>
@@ -397,8 +403,11 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
     const BRAND = new Map(BRANDS.map(function (b) { return [b[0], { code: b[0], name: b[1], words: b[2], market: b[3], builtin: true }]; }));
 
     const Catalogue = {
-        /** One searchable, frozen calculator from a raw entry with short keys and its brand. */
-        entry(c, brand, custom) {
+        /**
+         * One searchable, frozen calculator from a raw entry with short keys and its brand.
+         * `original` is the catalogue entry when this one carries the user's corrections.
+         */
+        entry(c, brand, custom, original) {
             const str = function (value) { return typeof value === "string" ? value : ""; };
             const year = Number.isInteger(c.y) ? c.y : null;
             const tags = Array.isArray(c.g) ? c.g.filter(function (t) { return typeof t === "string"; }) : [];
@@ -416,7 +425,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 id: c.id, brand: brand.code, brandName: brand.name, market: brand.market, model: c.m, aka: str(c.k), label: str(c.l),
                 product: str(c.p), year: year, yearText: str(c.t), form: str(c.f), tags: Object.freeze(tags),
                 title: c.m.toLowerCase().indexOf(brand.name.toLowerCase() + " ") === 0 ? c.m : brand.name + " " + c.m,
-                search: search, compact: Query.compact(search), exact: exact, custom: Boolean(custom)
+                search: search, compact: Query.compact(search), exact: exact, custom: Boolean(custom),
+                corrected: Boolean(original), original: original || null
             });
         },
         load(text) {
@@ -435,7 +445,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             });
             const catalogue = Object.freeze({ version: String(data.catalogueVersion || ""), calculators: Object.freeze(calculators),
                 byId: new Map(calculators.map(function (c) { return [c.id, c]; })), ids: seen,
-                brands: new Map(BRANDS.map(function (b) { return [b[0], b[1]]; })), added: 0, base: null });
+                brands: new Map(BRANDS.map(function (b) { return [b[0], b[1]]; })), added: 0, corrected: 0, base: null });
             return catalogue;
         },
         /**
@@ -456,9 +466,27 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             const shown = known || name;
             return { code: code, name: shown, words: "", market: shown, builtin: false };
         },
-        /** The catalogue plus the user's own calculators (a Map of id to stored entry). */
-        withCustom(base, custom) {
-            if (!custom.size) { return base; }
+        /** A catalogue calculator with the user's corrections (model, year, type) applied. */
+        corrected(calc, fix) {
+            const year = fix.y !== undefined ? fix.y : calc.year;
+            return Catalogue.entry({ id: calc.id, m: fix.m || calc.model, k: calc.aka, l: calc.label, p: calc.product,
+                y: year === null ? undefined : year, t: fix.y !== undefined ? String(fix.y) : calc.yearText,
+                f: fix.f || calc.form, g: calc.tags.slice() }, BRAND.get(calc.brand), false, calc);
+        },
+        /**
+         * The catalogue plus the user's own calculators (a Map of id to stored entry) and their
+         * corrections to catalogue calculators (a Map of catalogue id to correction).
+         */
+        withCustom(base, custom, corrections) {
+            const fixes = corrections || new Map();
+            if (!custom.size && !fixes.size) { return base; }
+            let fixed = 0;
+            const calculators = !fixes.size ? base.calculators : base.calculators.map(function (c) {
+                const fix = fixes.get(c.id);
+                if (!fix) { return c; }
+                fixed += 1;
+                return Catalogue.corrected(c, fix);
+            });
             const brands = new Map(base.brands);
             const own = new Map();
             const added = Array.from(custom.keys()).sort().map(function (id) {
@@ -474,9 +502,16 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 .forEach(function (b) { brands.set(b.code, b.name); });
             const byId = new Map(base.byId);
             const ids = new Set(base.ids);
+            if (fixed) { calculators.forEach(function (c) { if (c.corrected) { byId.set(c.id, c); } }); }
             added.forEach(function (c) { byId.set(c.id, c); ids.add(c.id); });
-            return Object.freeze({ version: base.version, calculators: Object.freeze(base.calculators.concat(added)),
-                byId: byId, ids: ids, brands: brands, added: added.length, base: base });
+            return Object.freeze({ version: base.version, calculators: Object.freeze(calculators.concat(added)),
+                byId: byId, ids: ids, brands: brands, added: added.length, corrected: fixed, base: base });
+        },
+        /** A web search for a calculator's year of introduction (for calculators without a catalogue page). */
+        yearSearchUrl(brandName, model) {
+            const text = (model.toLowerCase().indexOf(brandName.toLowerCase() + " ") === 0 ? model : brandName + " " + model) +
+                " calculator year introduced";
+            return "https://www.google.com/search?q=" + encodeURIComponent(text);
         },
         detailUrl(calc) {
             return /^[0-9]+$/.test(calc.id) ? "https://www.calcuseum.com/SCRAPBOOK/BONUS/" + calc.id + "/1.htm" : null;
@@ -508,7 +543,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
     // 3. Collection data model and schema migrations (mutable, personal)
     // ---------------------------------------------------------------------
     const Collection = {
-        SCHEMA_VERSION: 2,
+        SCHEMA_VERSION: 3,
         /** Migrations from older schema versions to the current one. */
         MIGRATIONS: {
             // Version 0 is hypothetical (a plain array of owned IDs); it demonstrates and tests the mechanism.
@@ -521,9 +556,34 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             // Version 2 adds the calculators the user added ("custom"); version 1 had none.
             1: function (record) {
                 return { schemaVersion: 2, updatedAt: record.updatedAt, items: record.items, custom: {} };
+            },
+            // Version 3 adds the user's corrections to catalogue calculators ("corrections"); version 2 had none.
+            2: function (record) {
+                return { schemaVersion: 3, updatedAt: record.updatedAt, items: record.items, custom: record.custom, corrections: {} };
             }
         },
-        empty() { return { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: null, items: new Map(), custom: new Map() }; },
+        empty() { return { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: null, items: new Map(), custom: new Map(), corrections: new Map() }; },
+
+        /** A correction to a catalogue calculator ({ m?, y?, f? }, at least one), validated; null when invalid. */
+        correctionEntry(raw) {
+            if (!Validation.isPlainObject(raw)) { return null; }
+            const entry = {};
+            if (raw.m !== undefined) {
+                const m = Validation.text(raw.m, 60);
+                if (!m) { return null; }
+                entry.m = m;
+            }
+            if (raw.y !== undefined) {
+                if (!Number.isInteger(raw.y) || raw.y < Validation.YEAR_MIN || raw.y > Validation.YEAR_MAX) { return null; }
+                entry.y = raw.y;
+            }
+            if (raw.f !== undefined) {
+                const f = Validation.text(raw.f, 40);
+                if (!f) { return null; }
+                entry.f = f;
+            }
+            return Object.keys(entry).length ? Object.freeze(entry) : null;
+        },
 
         /** A calculator added by the user, validated and normalised; null when invalid. */
         customEntry(raw) {
@@ -577,6 +637,21 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             if (droppedCustom.length && !tolerant) {
                 return { ok: false, error: "Invalid added calculators: " + droppedCustom.slice(0, 5).join(", ") + (droppedCustom.length > 5 ? " …" : "") };
             }
+            const rawFixes = record.corrections === undefined ? {} : record.corrections;
+            if (!Validation.isPlainObject(rawFixes)) { return { ok: false, error: "The ‘corrections’ part is invalid." }; }
+            const fixKeys = Object.keys(rawFixes);
+            if (!tolerant && fixKeys.length > Validation.MAX_IDS) { return { ok: false, error: "Too many corrections in the file." }; }
+            const corrections = new Map();
+            const droppedFixes = [];
+            for (const key of fixKeys) {
+                // Corrections are for catalogue calculators; the user's own are edited directly.
+                const fix = Validation.canonicalId(key) === key && !Validation.CUSTOM_ID.test(key) ? Collection.correctionEntry(rawFixes[key]) : null;
+                if (!fix) { droppedFixes.push(Validation.clean(key) || "?"); continue; }
+                corrections.set(key, fix);
+            }
+            if (droppedFixes.length && !tolerant) {
+                return { ok: false, error: "Invalid corrections: " + droppedFixes.slice(0, 5).join(", ") + (droppedFixes.length > 5 ? " …" : "") };
+            }
             const keys = Object.keys(record.items);
             // Only files are limited: stored data is never declared damaged because of its size.
             if (!tolerant && keys.length > Validation.MAX_IDS) { return { ok: false, error: "Too many entries in the file." }; }
@@ -595,8 +670,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 return { ok: false, error: "Invalid identifiers or values: " + dropped.slice(0, 5).join(", ") + (dropped.length > 5 ? " …" : "") };
             }
             const updatedAt = typeof record.updatedAt === "string" && record.updatedAt.length < 40 ? record.updatedAt : null;
-            return { ok: true, dropped: dropped.concat(droppedCustom),
-                collection: { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: updatedAt, items: items, custom: custom } };
+            return { ok: true, dropped: dropped.concat(droppedCustom, droppedFixes),
+                collection: { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: updatedAt, items: items, custom: custom, corrections: corrections } };
         },
 
         serialise(collection) {
@@ -604,7 +679,9 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             Array.from(collection.items.keys()).sort().forEach(function (id) { items[id] = collection.items.get(id); });
             const custom = {};
             Array.from(collection.custom.keys()).sort().forEach(function (id) { custom[id] = Object.assign({}, collection.custom.get(id)); });
-            return { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: collection.updatedAt, items: items, custom: custom };
+            const corrections = {};
+            Array.from(collection.corrections.keys()).sort().forEach(function (id) { corrections[id] = Object.assign({}, collection.corrections.get(id)); });
+            return { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: collection.updatedAt, items: items, custom: custom, corrections: corrections };
         },
 
         stats(collection, catalogue) {
@@ -616,7 +693,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 if (status === "owned") { owned += 1; brands.set(calc.brand, (brands.get(calc.brand) || 0) + 1); }
                 else { wish += 1; }
             });
-            return { total: catalogue.calculators.length, owned: owned, wish: wish, unknown: unknown, brands: brands, added: catalogue.added };
+            return { total: catalogue.calculators.length, owned: owned, wish: wish, unknown: unknown, brands: brands, added: catalogue.added,
+                corrected: catalogue.corrected };
         }
     };
 
@@ -822,7 +900,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             }
             const parsed = Collection.parse(data, false);
             if (!parsed.ok) { return { ok: false, error: parsed.error }; }
-            const incoming = { items: parsed.collection.items, custom: parsed.collection.custom };
+            const incoming = { items: parsed.collection.items, custom: parsed.collection.custom, corrections: parsed.collection.corrections };
             let owned = 0, wish = 0;
             const unknown = [];
             incoming.items.forEach(function (status, id) {
@@ -838,7 +916,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             });
             return merged;
         },
-        /** Added calculators: a merge adds the ones that are not here yet and keeps the ones that are. */
+        /** Added calculators and corrections: a merge adds the ones that are not here yet and keeps the ones that are. */
         mergeCustom(current, incoming) {
             const merged = new Map(current);
             incoming.forEach(function (entry, id) { if (!merged.has(id)) { merged.set(id, entry); } });
@@ -858,7 +936,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             const merged = Transfer.merge(current.items, incoming.items);
             const mergedCustom = Transfer.mergeCustom(current.custom, incoming.custom);
             const knownNow = knownWith(current.custom), knownIn = knownWith(incoming.custom), knownMerged = knownWith(mergedCustom);
-            let changed = 0, removed = 0, removedUnknown = 0, newCustom = 0, removedCustom = 0;
+            let changed = 0, removed = 0, removedUnknown = 0, newCustom = 0, removedCustom = 0, newFixes = 0, removedFixes = 0;
             incoming.items.forEach(function (status, id) {
                 if (knownMerged(id) && current.items.get(id) !== status && current.items.get(id) !== "owned") { changed += 1; }
             });
@@ -867,8 +945,11 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             });
             incoming.custom.forEach(function (entry, id) { if (!current.custom.has(id)) { newCustom += 1; } });
             current.custom.forEach(function (entry, id) { if (!incoming.custom.has(id)) { removedCustom += 1; } });
+            incoming.corrections.forEach(function (entry, id) { if (!current.corrections.has(id)) { newFixes += 1; } });
+            current.corrections.forEach(function (entry, id) { if (!incoming.corrections.has(id)) { removedFixes += 1; } });
             return {
                 changed: changed, removed: removed, removedUnknown: removedUnknown, newCustom: newCustom, removedCustom: removedCustom,
+                newFixes: newFixes, removedFixes: removedFixes, mergedFixesSize: Transfer.mergeCustom(current.corrections, incoming.corrections).size,
                 mergedSize: merged.size, mergedCustomSize: mergedCustom.size,
                 mergedOwned: count(merged, "owned", knownMerged), mergedWish: count(merged, "wish", knownMerged),
                 replaceOwned: count(incoming.items, "owned", knownIn), replaceWish: count(incoming.items, "wish", knownIn)
@@ -881,11 +962,11 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
     // ---------------------------------------------------------------------
     const State = {
         baseCatalogue: null,            // the embedded catalogue
-        catalogue: null,                // the embedded catalogue plus the calculators the user added
-        customKey: "",                  // what the added calculators in `catalogue` were built from
+        catalogue: null,                // the embedded catalogue plus the calculators the user added and corrected
+        customKey: "",                  // what the added and corrected calculators in `catalogue` were built from
         listStale: false,               // the catalogue changed: the list must be rebuilt, not only repainted
         collection: Collection.empty(), // what this window shows: stored base plus unsaved changes
-        base: { items: new Map(), custom: new Map() }, // the last collection read from or written to storage
+        base: { items: new Map(), custom: new Map(), corrections: new Map() }, // the last collection read from or written to storage
         pending: [],                    // changes not yet saved, replayed onto fresh stored data
         unconfirmed: [],                // without Web Locks: saved changes not yet confirmed by a later read
         saving: 0,                      // saves waiting for the storage lock
@@ -896,7 +977,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         lockedRaw: null,
         saveFailed: false,
         pendingImport: null,
-        editing: null,                  // id of the added calculator open in the form, or null for a new one
+        editing: null,                  // id of the calculator open in the form (added or catalogue), or null for a new one
         hadGood: false                  // a valid (or empty) stored collection has been read in this window
     };
     const PAGE = 100;
@@ -906,40 +987,50 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
      * unsaved operations on top, so another tab's changes are never overwritten wholesale.
      */
     function applyOperation(data, op) {
-        const items = data.items, custom = data.custom;
+        const items = data.items, custom = data.custom, corrections = data.corrections;
         if (op.type === "set") { if (op.value) { items.set(op.id, op.value); } else { items.delete(op.id); } }
         else if (op.type === "custom") {
             // Add or change a calculator of the user's own; deleting it also removes its mark.
             if (op.entry) { custom.set(op.id, op.entry); } else { custom.delete(op.id); items.delete(op.id); }
         }
+        else if (op.type === "correct") {
+            // Correct a catalogue calculator, or (entry null) restore the catalogue values; the mark stays.
+            if (op.entry) { corrections.set(op.id, op.entry); } else { corrections.delete(op.id); }
+        }
         else if (op.type === "merge") {
             Transfer.merge(items, op.items).forEach(function (status, id) { items.set(id, status); });
             Transfer.mergeCustom(custom, op.custom).forEach(function (entry, id) { custom.set(id, entry); });
+            Transfer.mergeCustom(corrections, op.corrections).forEach(function (entry, id) { corrections.set(id, entry); });
         }
         else if (op.type === "replace") {
             items.clear(); op.items.forEach(function (status, id) { items.set(id, status); });
             custom.clear(); op.custom.forEach(function (entry, id) { custom.set(id, entry); });
+            corrections.clear(); op.corrections.forEach(function (entry, id) { corrections.set(id, entry); });
         }
-        else if (op.type === "clear") { items.clear(); custom.clear(); }
+        else if (op.type === "clear") { items.clear(); custom.clear(); corrections.clear(); }
     }
 
-    function copyBase() { return { items: new Map(State.base.items), custom: new Map(State.base.custom) }; }
+    function copyBase() {
+        return { items: new Map(State.base.items), custom: new Map(State.base.custom), corrections: new Map(State.base.corrections) };
+    }
 
     function recompute() {
         const data = copyBase();
         State.unconfirmed.concat(State.pending).forEach(function (op) { applyOperation(data, op); });
-        State.collection = { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: State.collection.updatedAt, items: data.items, custom: data.custom };
+        State.collection = { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: State.collection.updatedAt, items: data.items,
+            custom: data.custom, corrections: data.corrections };
         refreshCatalogue();
     }
 
-    /** Rebuild the combined catalogue when the added calculators changed (here or in another tab). */
+    /** Rebuild the combined catalogue when the added or corrected calculators changed (here or in another tab). */
     function refreshCatalogue() {
-        const custom = State.collection.custom;
-        const key = JSON.stringify(Array.from(custom.keys()).sort().map(function (id) { return [id, custom.get(id)]; }));
+        const custom = State.collection.custom, corrections = State.collection.corrections;
+        const list = function (map) { return Array.from(map.keys()).sort().map(function (id) { return [id, map.get(id)]; }); };
+        const key = JSON.stringify([list(custom), list(corrections)]);
         if (key === State.customKey && State.catalogue) { return; }
         State.customKey = key;
-        State.catalogue = Catalogue.withCustom(State.baseCatalogue, custom);
-        rows.forEach(function (row, id) { if (Validation.CUSTOM_ID.test(id)) { rows.delete(id); } });
+        State.catalogue = Catalogue.withCustom(State.baseCatalogue, custom, corrections);
+        rows.clear(); // rows show the old details: build them again
         State.listStale = true;
         View.filterOptions();
     }
@@ -966,7 +1057,9 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         const result = Storage.read();
         if (result.state === "ok" || result.state === "empty") {
             if (State.lock) { State.writable = true; State.lock = null; State.lockedRaw = null; View.banner("stored", null); }
-            State.base = result.state === "ok" ? { items: result.collection.items, custom: result.collection.custom } : { items: new Map(), custom: new Map() };
+            State.base = result.state === "ok"
+                ? { items: result.collection.items, custom: result.collection.custom, corrections: result.collection.corrections }
+                : { items: new Map(), custom: new Map(), corrections: new Map() };
             State.hadGood = true;
             if (result.state === "ok") { State.collection.updatedAt = result.collection.updatedAt; }
             if (result.dropped && result.dropped.length) {
@@ -996,7 +1089,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         if (Storage.quarantine(result.raw)) {
             State.writable = true; State.lock = null; State.lockedRaw = null;
             View.banner("stored", "The stored collection was damaged (" + result.error + "). A copy was saved; you continue with the last known collection" +
-                (State.base.items.size || State.base.custom.size ? "" : " (empty)") + ". Restore from a backup if needed.", true);
+                (State.base.items.size || State.base.custom.size || State.base.corrections.size ? "" : " (empty)") + ". Restore from a backup if needed.", true);
             return true;
         }
         lockStorage("damaged", result.raw, "The stored collection is damaged (" + result.error + ") and could not be copied safely. Saving is off. Download the data and restore from a backup.");
@@ -1010,11 +1103,12 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             if (Storage.available && syncFromStorage()) {
                 const data = copyBase();
                 State.unconfirmed.concat(State.pending).forEach(function (p) { applyOperation(data, p); });
-                const next = { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: new Date().toISOString(), items: data.items, custom: data.custom };
+                const next = { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: new Date().toISOString(), items: data.items,
+                    custom: data.custom, corrections: data.corrections };
                 ok = Storage.write(next);
                 if (ok) {
                     if (!Saving.locked()) {
-                        State.unconfirmed = State.unconfirmed.concat(State.pending.filter(function (p) { return p.type === "set" || p.type === "custom"; }));
+                        State.unconfirmed = State.unconfirmed.concat(State.pending.filter(function (p) { return p.type === "set" || p.type === "custom" || p.type === "correct"; }));
                     }
                     State.writable = true; State.lock = null; State.lockedRaw = null; State.base = data; State.pending = []; State.collection.updatedAt = next.updatedAt; Storage.requestPersistence();
                 }
@@ -1073,6 +1167,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             if (result.state !== "ok" && result.state !== "empty") { return; }
             const items = result.state === "ok" ? result.collection.items : new Map();
             const custom = result.state === "ok" ? result.collection.custom : new Map();
+            const corrections = result.state === "ok" ? result.collection.corrections : new Map();
             // The last change per calculator (its mark, and its entry for one the user added) is what must be stored.
             const entryText = function (entry) { return entry ? JSON.stringify(entry) : null; };
             const latest = new Map();
@@ -1080,13 +1175,15 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 if (op.type === "custom") {
                     latest.set("c:" + op.id, entryText(op.entry));
                     if (!op.entry) { latest.set("s:" + op.id, null); } // deleting an added calculator also removes its mark
+                } else if (op.type === "correct") {
+                    latest.set("k:" + op.id, entryText(op.entry));
                 } else {
                     latest.set("s:" + op.id, op.value || null);
                 }
             });
             const missing = Array.from(latest.keys()).filter(function (key) {
                 const id = key.slice(2);
-                const now = key[0] === "c" ? entryText(custom.get(id)) : (items.get(id) || null);
+                const now = key[0] === "c" ? entryText(custom.get(id)) : key[0] === "k" ? entryText(corrections.get(id)) : (items.get(id) || null);
                 return now !== latest.get(key);
             });
             if (!missing.length || Saving.rounds >= 10) {
@@ -1124,7 +1221,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             View.banner("setaside", "The stored data changed in the meantime. Nothing was set aside; check the message again.", true);
             return;
         }
-        if (!Storage.quarantine(raw) || !Storage.write({ schemaVersion: Collection.SCHEMA_VERSION, updatedAt: new Date().toISOString(), items: State.base.items, custom: State.base.custom })) {
+        if (!Storage.quarantine(raw) || !Storage.write({ schemaVersion: Collection.SCHEMA_VERSION, updatedAt: new Date().toISOString(), items: State.base.items, custom: State.base.custom,
+                corrections: State.base.corrections })) {
             View.banner("stored", "Setting the data aside failed. Download the data and try again later.", true);
             return;
         }
@@ -1149,10 +1247,36 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         return node;
     }
 
+    /**
+     * Where links open. In the app installed on Android, a link with target="_blank" opens in a browser
+     * tab on top of the app; an Android intent link hands the page to the browser app (or to an app that
+     * handles the site, such as the eBay app) instead, falling back to the plain address.
+     */
+    const Links = {
+        android: /Android/i.test(navigator.userAgent),
+        installed() {
+            return typeof window.matchMedia === "function" && ["standalone", "fullscreen", "minimal-ui"].some(function (mode) {
+                return window.matchMedia("(display-mode: " + mode + ")").matches;
+            });
+        },
+        /** The intent form of an http(s) address: intent://host/path?query#Intent;scheme=https;...;end */
+        intent(url) {
+            const u = new URL(url);
+            return "intent://" + u.host + u.pathname + u.search + "#Intent;scheme=" + u.protocol.slice(0, -1) +
+                ";action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=" +
+                encodeURIComponent(url) + ";end";
+        },
+        useIntents() { return Links.android && Links.installed(); }
+    };
+
     function externalLink(label, url, hidden) {
         const a = el("a", null, label + " ↗");
-        a.href = url;
-        a.target = "_blank";
+        if (Links.useIntents()) {
+            a.href = Links.intent(url);
+        } else {
+            a.href = url;
+            a.target = "_blank";
+        }
         a.rel = "noopener noreferrer";
         if (hidden) { a.append(el("span", "visually-hidden", " " + hidden + " (opens another website)")); }
         return a;
@@ -1180,22 +1304,19 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             const meta = [calc.yearText || "year unknown", calc.form].concat(calc.tags.slice(0, 2));
             if (calc.aka) { meta.push("aka " + calc.aka); }
             if (calc.custom) { meta.push("added by you"); }
+            if (calc.corrected) { meta.push("corrected by you"); }
             info.append(el("p", "meta", meta.filter(Boolean).join(" · ")));
+            const links = el("p", "links");
             const detail = Catalogue.detailUrl(calc);
-            if (detail) {
-                const links = el("p", "links");
-                links.append(externalLink("Calcuseum", detail, "page for " + calc.title));
-                info.append(links);
-            }
-            if (calc.custom) {
-                const links = el("p", "links");
-                const edit = el("button", "link", "Edit");
-                edit.type = "button";
-                edit.dataset.edit = calc.id;
-                edit.append(el("span", "visually-hidden", " " + calc.title));
-                links.append(edit);
-                info.append(links);
-            }
+            if (detail) { links.append(externalLink("Calcuseum", detail, "page for " + calc.title)); }
+            // Calculators added by the user have no catalogue page: offer a web search for the year instead.
+            if (calc.custom) { links.append(externalLink("Find year", Catalogue.yearSearchUrl(calc.brandName, calc.model), "of introduction of " + calc.title)); }
+            const edit = el("button", "link", "Edit");
+            edit.type = "button";
+            edit.dataset.edit = calc.id;
+            edit.append(el("span", "visually-hidden", " " + calc.title));
+            links.append(edit);
+            info.append(links);
             const shop = el("p", "links");
             shop.hidden = true;
             info.append(shop);
@@ -1268,9 +1389,10 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             const parts = Array.from(State.catalogue.brands).filter(function (b) { return s.brands.get(b[0]); })
                 .map(function (b) { return b[1] + " " + NUMBER.format(s.brands.get(b[0])); });
             $("stat-brands").textContent = parts.length ? "Owned by brand: " + parts.join(" · ") : "";
-            $("stat-added").textContent = s.added
-                ? "The catalogue includes " + (s.added === 1 ? "1 calculator" : NUMBER.format(s.added) + " calculators") + " you added yourself."
-                : "";
+            $("stat-added").textContent = [
+                s.added ? "The catalogue includes " + (s.added === 1 ? "1 calculator" : NUMBER.format(s.added) + " calculators") + " you added yourself." : "",
+                s.corrected ? "You corrected " + (s.corrected === 1 ? "1 catalogue calculator" : NUMBER.format(s.corrected) + " catalogue calculators") + "." : ""
+            ].filter(Boolean).join(" ");
             $("stat-unknown").textContent = s.unknown
                 ? NUMBER.format(s.unknown) + " stored entr" + (s.unknown === 1 ? "y is" : "ies are") + " not in this catalogue and will be kept."
                 : "";
@@ -1432,7 +1554,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         const diff = Transfer.compare(analysis.incoming, State.collection, State.baseCatalogue);
         $("import-summary-title").textContent = "The file contains " + NUMBER.format(analysis.owned) + " owned and " +
             NUMBER.format(analysis.wish) + " wishlist calculator(s)" + (analysis.incoming.custom.size
-                ? ", and " + NUMBER.format(analysis.incoming.custom.size) + " calculator(s) added by hand." : ".");
+                ? ", and " + NUMBER.format(analysis.incoming.custom.size) + " calculator(s) added by hand" : "") +
+            (analysis.incoming.corrections.size ? ", and corrections to " + NUMBER.format(analysis.incoming.corrections.size) + " catalogue calculator(s)." : ".");
         const items = [
             NUMBER.format(diff.changed) + " calculator(s) are new or different compared with your current collection.",
             "Merge: you keep everything you have now (owned beats wishlist); afterwards " + NUMBER.format(diff.mergedOwned) + " owned and " + NUMBER.format(diff.mergedWish) + " on the wishlist.",
@@ -1442,6 +1565,10 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         if (diff.newCustom || diff.removedCustom) {
             items.push("Calculators added by hand: merge adds " + NUMBER.format(diff.newCustom) + " and keeps all of yours; replace removes " +
                 NUMBER.format(diff.removedCustom) + " of yours that are not in the file.");
+        }
+        if (diff.newFixes || diff.removedFixes) {
+            items.push("Corrections to catalogue calculators: merge adds " + NUMBER.format(diff.newFixes) + " and keeps all of yours; replace removes " +
+                NUMBER.format(diff.removedFixes) + " of yours that are not in the file.");
         }
         if (analysis.unknown.length) {
             items.push(NUMBER.format(analysis.unknown.length) + " identifier(s) are not in the catalogue (" +
@@ -1459,20 +1586,22 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         if (mode === "replace" && !window.confirm("Replace makes your collection equal to the backup" +
             (diff.removed + diff.removedUnknown > 0 ? " and removes " + diff.removed + " current mark(s)" + unknownNote(diff.removedUnknown) : "") +
             (diff.removedCustom ? (diff.removed + diff.removedUnknown > 0 ? " and " : " and removes ") + diff.removedCustom + " calculator(s) you added by hand" : "") +
+            (diff.removedFixes ? (diff.removed + diff.removedUnknown + diff.removedCustom > 0 ? " and " : " and removes ") + diff.removedFixes + " of your corrections" : "") +
             ". Are you sure? Tip: export a backup first.")) {
             return;
         }
-        if (mode === "merge" && (diff.mergedSize > Validation.MAX_IDS || diff.mergedCustomSize > Validation.MAX_CUSTOM)) {
-            View.banner("import", "Merging would give more than " + NUMBER.format(diff.mergedSize > Validation.MAX_IDS ? Validation.MAX_IDS : Validation.MAX_CUSTOM) +
+        if (mode === "merge" && (diff.mergedSize > Validation.MAX_IDS || diff.mergedCustomSize > Validation.MAX_CUSTOM || diff.mergedFixesSize > Validation.MAX_IDS)) {
+            View.banner("import", "Merging would give more than " + NUMBER.format(diff.mergedCustomSize > Validation.MAX_CUSTOM ? Validation.MAX_CUSTOM : Validation.MAX_IDS) +
                 " entries. Nothing was changed; use Replace instead.", true);
             return;
         }
         if (mode === "merge" && !window.confirm("Merge adds or updates " + diff.changed + " calculator(s)" +
-                (diff.newCustom ? " and adds " + diff.newCustom + " calculator(s) added by hand" : "") + ". Continue?")) {
+                (diff.newCustom ? " and adds " + diff.newCustom + " calculator(s) added by hand" : "") +
+                (diff.newFixes ? " and adds " + diff.newFixes + " correction(s)" : "") + ". Continue?")) {
             return;
         }
         const saved = await commit({ type: mode === "replace" ? "replace" : "merge",
-            items: new Map(analysis.incoming.items), custom: new Map(analysis.incoming.custom) });
+            items: new Map(analysis.incoming.items), custom: new Map(analysis.incoming.custom), corrections: new Map(analysis.incoming.corrections) });
         View.list();
         View.banner("import", (mode === "replace" ? "Collection replaced." : "Collection merged.") +
             (saved ? "" : " Note: saving failed."), !saved);
@@ -1484,6 +1613,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         const s = Collection.stats(State.collection, State.catalogue);
         if (!window.confirm("Are you sure you want to clear your whole collection (" + s.owned + " owned, " + s.wish + " on the wishlist" +
                 unknownNote(s.unknown) + (s.added ? ", " + s.added + " calculator(s) you added by hand" : "") +
+                (s.corrected ? ", your corrections to " + s.corrected + " calculator(s)" : "") +
                 ")? This cannot be undone. Export a backup first.")) {
             return;
         }
@@ -1573,22 +1703,61 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         $("custom-error").hidden = !message;
     }
 
-    /** Open the form: for a new calculator (optionally filled in from the search) or to edit one added earlier. */
+    /** The form is for a calculator of the user's own (or a new one), or for correcting a catalogue calculator. */
+    function editingCatalogue() { return Boolean(State.editing) && !Validation.CUSTOM_ID.test(State.editing); }
+
+    /** Keep the form's "Find year" link in step with the brand and model typed. */
+    function updateYearSearch() {
+        const brand = Validation.text($("custom-brand").value, 40);
+        const model = Validation.text($("custom-model").value, 60);
+        const box = $("custom-year-search");
+        box.replaceChildren();
+        box.hidden = !brand || !model;
+        if (!box.hidden) {
+            box.append(externalLink("Find year", Catalogue.yearSearchUrl(Catalogue.brandFor(brand, State.catalogue).name, model),
+                "of introduction of " + brand + " " + model));
+        }
+    }
+
+    const NEW_NOTE = "For a model that is not in the list. It is saved with your collection and included in backups.";
+
+    /**
+     * Open the form: for a new calculator (optionally filled in from the search), to edit one added
+     * earlier, or to correct a catalogue calculator.
+     */
     function openCustomForm(id, fromSearch) {
-        const entry = id ? State.collection.custom.get(id) : null;
-        if (id && !entry) { return; }
+        const own = id && Validation.CUSTOM_ID.test(id);
+        const entry = own ? State.collection.custom.get(id) : null;
+        const calc = id && !own ? State.catalogue.byId.get(id) : null;
+        if (id && !entry && !calc) { return; }
         State.editing = id || null;
-        const start = entry ? { brand: Catalogue.brandFor(entry.b, State.catalogue).name, model: entry.m }
-            : (fromSearch ? guessFromSearch(State.query.text) : { brand: "", model: "" });
-        $("custom-title").textContent = entry ? "Edit calculator" : "Add a calculator";
+        let start;
+        if (calc) {
+            const original = calc.original || calc;
+            start = { brand: calc.brandName, model: calc.model };
+            $("custom-note").textContent = "Your corrections to this catalogue calculator. They are saved with your collection; leave the year or type empty to keep the catalogue's. Catalogue: " +
+                [original.title, original.yearText || "year unknown", original.form].filter(Boolean).join(" · ") + ".";
+            $("custom-year").placeholder = original.year === null ? "" : String(original.year);
+            $("custom-type").placeholder = original.form;
+        } else {
+            start = entry ? { brand: Catalogue.brandFor(entry.b, State.catalogue).name, model: entry.m }
+                : (fromSearch ? guessFromSearch(State.query.text) : { brand: "", model: "" });
+            $("custom-note").textContent = entry ? "A calculator you added. It is saved with your collection and included in backups." : NEW_NOTE;
+            $("custom-year").placeholder = "";
+            $("custom-type").placeholder = "";
+        }
+        $("custom-title").textContent = id ? "Edit calculator" : "Add a calculator";
         $("custom-brand").value = start.brand;
+        $("custom-brand").readOnly = Boolean(calc); // a catalogue calculator keeps its brand
         $("custom-model").value = start.model;
-        $("custom-year").value = entry && entry.y ? String(entry.y) : "";
-        $("custom-type").value = entry && entry.f ? entry.f : "";
-        const status = entry ? (State.collection.items.get(id) || "") : "owned";
+        $("custom-year").value = calc ? (calc.year === null ? "" : String(calc.year)) : (entry && entry.y ? String(entry.y) : "");
+        $("custom-type").value = calc ? calc.form : (entry && entry.f ? entry.f : "");
+        const status = id ? (State.collection.items.get(id) || "") : "owned";
         document.querySelectorAll('input[name="custom-status"]').forEach(function (radio) { radio.checked = radio.value === status; });
         $("custom-delete").hidden = !entry;
+        $("custom-restore").hidden = !(calc && calc.corrected);
         customError(null);
+        updateYearSearch();
         const dialog = $("custom-dialog");
         if (typeof dialog.showModal === "function") { dialog.showModal(); } else { dialog.setAttribute("open", ""); }
         (start.brand ? $("custom-model") : $("custom-brand")).focus();
@@ -1611,6 +1780,13 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         View.list();
     }
 
+    /** The status chosen in the form, and the operation that sets it when it changed. */
+    function statusOps(id) {
+        const checked = document.querySelector('input[name="custom-status"]:checked');
+        const status = checked ? checked.value : "";
+        return (State.collection.items.get(id) || "") !== status ? [{ type: "set", id: id, value: status || null }] : [];
+    }
+
     async function saveCustomForm(event) {
         event.preventDefault();
         const brandText = Validation.text($("custom-brand").value, 40);
@@ -1625,6 +1801,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         }
         if (type === null) { customError("The type can be at most 40 characters."); $("custom-type").focus(); return; }
         const id = State.editing;
+        if (editingCatalogue()) { await saveCorrection(id, model, year, type); return; }
         if (id && !State.collection.custom.has(id)) { customError("This calculator was deleted in another window."); return; }
         if (!id && State.collection.custom.size >= Validation.MAX_CUSTOM) {
             customError("You can add at most " + NUMBER.format(Validation.MAX_CUSTOM) + " calculators."); return;
@@ -1640,14 +1817,39 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             return;
         }
         const target = id || Validation.newCustomId(State.catalogue.ids);
-        const checked = document.querySelector('input[name="custom-status"]:checked');
-        const status = checked ? checked.value : "";
-        const ops = [{ type: "custom", id: target, entry: entry }];
-        if ((State.collection.items.get(target) || "") !== status) { ops.push({ type: "set", id: target, value: status || null }); }
+        const ops = [{ type: "custom", id: target, entry: entry }].concat(statusOps(target));
         closeCustomForm();
         const saved = await commit(ops);
         showInList(State.catalogue.byId.get(target));
         View.banner("custom", (id ? "Changes saved" : "Added " + brand.name + " " + model) + (saved ? "." : ", but saving failed."), !saved);
+    }
+
+    /** Save the differences from the catalogue as the user's correction; none left restores the catalogue values. */
+    async function saveCorrection(id, model, year, type) {
+        const calc = State.catalogue.byId.get(id);
+        if (!calc) { customError("This calculator is no longer in the catalogue."); return; }
+        const original = calc.original || calc;
+        const fix = {};
+        if (model !== original.model) { fix.m = model; }
+        if (year !== null && year !== original.year) { fix.y = year; }
+        if (type && type !== original.form) { fix.f = type; }
+        const entry = Object.keys(fix).length ? Collection.correctionEntry(fix) : null;
+        const current = State.collection.corrections.get(id) || null;
+        const ops = (JSON.stringify(entry) !== JSON.stringify(current) ? [{ type: "correct", id: id, entry: entry }] : []).concat(statusOps(id));
+        closeCustomForm();
+        if (!ops.length) { return; }
+        const saved = await commit(ops);
+        showInList(State.catalogue.byId.get(id));
+        View.banner("custom", "Changes saved" + (saved ? "." : ", but saving failed."), !saved);
+    }
+
+    async function restoreCatalogueValues() {
+        const id = State.editing;
+        if (!editingCatalogue()) { return; }
+        closeCustomForm();
+        const saved = await commit({ type: "correct", id: id, entry: null });
+        showInList(State.catalogue.byId.get(id));
+        View.banner("custom", "Catalogue values restored" + (saved ? "." : ", but saving failed."), !saved);
     }
 
     async function deleteCustom() {
@@ -1709,6 +1911,10 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         $("custom-form").addEventListener("submit", saveCustomForm);
         $("custom-cancel").addEventListener("click", closeCustomForm);
         $("custom-delete").addEventListener("click", deleteCustom);
+        $("custom-restore").addEventListener("click", restoreCatalogueValues);
+        ["custom-brand", "custom-model"].forEach(function (id) { $(id).addEventListener("input", updateYearSearch); });
+        // Made with externalLink, so it opens like the other links (and the markup holds no remote address).
+        $("author").append(externalLink("github.com/jwvdvuurst/calculator-inventory", "https://github.com/jwvdvuurst/calculator-inventory"));
         $("custom-dialog").addEventListener("close", function () { State.editing = null; });
         window.addEventListener("storage", onStorageEvent);
         registerServiceWorker();
@@ -1716,7 +1922,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
 
     // Hooks for automated tests (not an API; state() returns the live state).
     window.CALCINV = Object.freeze({ Validation: Validation, Catalogue: Catalogue, Collection: Collection, Query: Query,
-        Transfer: Transfer, Storage: Storage, state: function () { return State; } });
+        Transfer: Transfer, Storage: Storage, Links: Links, state: function () { return State; } });
 
     start();
 }());

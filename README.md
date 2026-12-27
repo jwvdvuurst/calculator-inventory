@@ -10,7 +10,9 @@ It has no backend, no account and no analytics. Your collection stays in the bro
 - One tap to mark a model **Owned** or **Wish**. A second tap removes the mark, and marking a wished model as owned moves it off the wishlist.
 - Search by model, product number, alternative name or brand. Search ignores letter case, accents and punctuation, so `fx-82`, `FX 82` and `fx82` find the same model, and `ti 30` finds the TI-30 first.
 - Filters for owned, wishlist, brand, type (pocket, desktop, credit card and so on) and decade. Sort by brand and model, model, oldest first or newest first.
-- **Add a calculator** that is not in the catalogue: brand, model, and optionally year and type. A search with no results offers to add it, filled in from the search. Added calculators can be edited and deleted, appear in search, filters and counts, and are included in backups.
+- **Add a calculator** that is not in the catalogue: brand, model, and optionally year and type. A search with no results offers to add it, filled in from the search. Added calculators can be edited and deleted, appear in search, filters and counts, and are included in backups. **Find year** searches the web for when one was introduced.
+- **Correct a catalogue calculator** with **Edit**: model name, year and type. Corrections are shown instead of the catalogue values, are included in backups, and **Restore catalogue values** undoes them.
+- In the app installed on Android, links open in the browser app (or the site's own app), not in a tab on top of the app.
 - Wishlist items show ready-made **Marktplaats** and **eBay** searches: the model plus *rekenmachine* (Marktplaats) or *calculator* (eBay), and *vintage* when the model is more than 20 years old. A link opens the marketplace's website; the app itself sends nothing.
 - Each calcuseum model links to its calcuseum page.
 - Copy the wishlist as text.

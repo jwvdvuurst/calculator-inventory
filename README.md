@@ -74,5 +74,6 @@ The browser tests need the matching Playwright Chromium build installed locally 
 ## Known limitations
 
 - Data lives only in this browser on this phone, for this address. Android or Chrome can delete website data, so export backups regularly.
+- The collection can hold at most 2.5 million characters of data (for example around 2,000 calculators with full 1,000-character notes), so that it and one safety copy fit in the browser's storage. Changes beyond that are refused, with a message.
 - Calcuseum covers vintage and classic electronic calculators well, but some recent models are still missing, for example the Casio fx-CG50 and HP Prime (the TI-84 Plus CE and TI-Nspire now come from the collector list). Add those with **Add a calculator**.
 - Nothing has been tested on a physical Android phone yet. See [docs/VALIDATION.md](docs/VALIDATION.md).

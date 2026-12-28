@@ -254,6 +254,39 @@ async function importText(page, text, name = "backup.json") {
     await page.setInputFiles("#import-file", { name, mimeType: "application/json", buffer: Buffer.from(text) });
 }
 
+const sizeLimits = (page) => page.evaluate(() => {
+    const v = window.CALCINV.Validation;
+    return { state: v.MAX_STATE_CHARS, chars: v.MAX_IMPORT_CHARS, bytes: v.MAX_IMPORT_BYTES };
+});
+
+/**
+ * Store (in the page) a collection of `target` characters or just under (at most 25 fewer): details with
+ * every text field at its maximum length, made of `ch`, then wishlist marks to fill up. With extra,
+ * m-curta-1 is owned and has a 500-character note. Returns the stored size.
+ */
+function buildLarge({ target, ch, key, extra }) {
+    const C = window.CALCINV.Collection;
+    const d = { items: new Map(), custom: new Map(), corrections: new Map(), details: new Map() };
+    if (extra) { d.items.set("m-curta-1", "owned"); d.details.set("m-curta-1", { t: "a".repeat(500) }); }
+    const full = { c: ch.repeat(40), s: ch.repeat(40), f: ch.repeat(60), t: ch.repeat(1000) };
+    const id = (prefix, i) => prefix + String(i).padStart(5, "0");
+    const fill = (map, prefix, value) => {
+        map.set(id(prefix, 0), value); const one = C.size(d);
+        map.set(id(prefix, 1), value); const per = C.size(d) - one;
+        map.delete(id(prefix, 0)); map.delete(id(prefix, 1));
+        if (one > target) { return; }
+        const n = Math.floor((target - one) / per) + 1;
+        for (let i = 0; i < n; i += 1) { map.set(id(prefix, i), value); }
+    };
+    fill(d.details, "m-big-", full);
+    fill(d.items, "m-pad-", "wish");
+    localStorage.setItem(key, JSON.stringify(C.serialise(Object.assign({ updatedAt: "2026-12-28T00:00:00.000Z" }, d))));
+    return C.size(d);
+}
+
+/** The stored collection without updatedAt, for comparisons. */
+const storedBody = (text) => { const data = JSON.parse(text); delete data.updatedAt; return data; };
+
 test("export, then import with merge (owned wins) and replace", async () => {
     const { context, page, problems } = await open();
     await search(page, "curta");
@@ -311,6 +344,7 @@ test("invalid imports are rejected and change nothing", async () => {
     await button(page, "m-curta-1", "own").click();
     await settle(page);
     const before = JSON.stringify(await stored(page));
+    const limits = await sizeLimits(page);
     let deep = "1"; for (let i = 0; i < 5000; i += 1) { deep = "[" + deep + "]"; }
     const cases = [
         ["{not json", /not valid JSON/],
@@ -323,7 +357,8 @@ test("invalid imports are rejected and change nothing", async () => {
         [JSON.stringify({ app: "dmc25-inventory", schemaVersion: 1, owned: {} }), /not a backup of this app/],
         [JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { "m-curta-1": "owned", " m-curta-1 ": "wish" } }), /Invalid identifiers/],
         [JSON.stringify({ app: "calculator-inventory", schemaVersion: 1, items: { x: deep } }), /./],
-        ["x".repeat(1024 * 1024 + 10), /too large/]
+        ["x".repeat(limits.chars + 10), /too large/],          // over the limit in characters
+        ["\u20ac".repeat(limits.bytes / 3 + 10), /too large/]  // over the limit in bytes
     ];
     for (const [text, pattern] of cases) {
         await importText(page, text);
@@ -1380,5 +1415,350 @@ test("backup reminder: shown when there is data and no recent backup since a cha
     const unchanged = JSON.stringify({ schemaVersion: 4, updatedAt: new Date(Date.now() - 50 * 86400000).toISOString(), items: { "m-curta-1": "owned" } });
     ({ context, page } = await open({ init: seeded(unchanged, old) }));
     assert.equal(await page.locator('[data-banner="backup"]').count(), 0);
+    await context.close();
+});
+
+// Size limit, storage emptied by another page, saved-copy cap and the pre-update copy -------------------
+
+const KEYS = (page, part) => page.evaluate((p) => Object.keys(localStorage).filter((k) => k.includes(p)).sort(), part);
+const raw = (page, key = KEY) => page.evaluate((k) => localStorage.getItem(k), key);
+
+for (const [label, ch] of [["characters", "\""], ["bytes", "\u20ac"]]) {
+    test(`the largest collection the limits allow is stored, exported and imported again (worst case in ${label})`, async () => {
+        const first = await open();
+        const limits = await sizeLimits(first.page);
+        const size = await first.page.evaluate(buildLarge, { target: limits.state, ch, key: KEY });
+        assert.ok(size <= limits.state && size > limits.state - 25, `size ${size}`);
+        await first.page.reload();
+        await first.page.waitForSelector("#list li");
+        assert.equal(await first.page.locator('[data-banner="stored"]').count(), 0);
+        const original = await raw(first.page);
+        const [download] = await Promise.all([first.page.waitForEvent("download"), first.page.click("#export-download")]);
+        assert.doesNotMatch(download.suggestedFilename(), /too-large/);
+        const text = fs.readFileSync(await download.path(), "utf8");
+        assert.ok(text.length <= limits.chars, `${text.length} characters`);
+        assert.ok(Buffer.byteLength(text) <= limits.bytes, `${Buffer.byteLength(text)} bytes`);
+        await assertClean(first.problems);
+        await first.context.close();
+
+        const { context, page, problems } = await open();
+        await importText(page, text);
+        await page.waitForSelector("#import-review:not([hidden])");
+        await page.click("#import-replace");
+        await settle(page);
+        assert.deepEqual(storedBody(await raw(page)), storedBody(original));
+        await assertClean(problems);
+        await context.close();
+    });
+}
+
+test("changes that would grow the collection past the size limit are refused; shrinking it is allowed", async () => {
+    const { context, page, problems } = await open();
+    const limits = await sizeLimits(page);
+    await page.evaluate(buildLarge, { target: limits.state, ch: "a", key: KEY, extra: true });
+    await page.reload();
+    await page.waitForSelector("#list li");
+    const full = await raw(page);
+    await search(page, "curta");
+    await button(page, "m-curta-2", "wish").click();
+    await page.waitForSelector('[data-banner="size"]');
+    assert.match(await page.textContent('[data-banner="size"]'), /most this app can store.*Nothing was changed/);
+    assert.equal(await button(page, "m-curta-2", "wish").getAttribute("aria-pressed"), "false");
+    assert.equal(await raw(page), full);
+    // Removing the note of m-curta-1 makes the collection smaller: allowed.
+    await page.click('#list button[data-edit="m-curta-1"]');
+    await page.waitForSelector("#custom-dialog[open]");
+    await page.fill("#d-note", "");
+    await page.click("#custom-save");
+    await settle(page);
+    assert.equal(JSON.parse(await raw(page)).details["m-curta-1"], undefined);
+    // A 1,000-character note would now go over the limit: refused, the form stays open.
+    await page.click('#list button[data-edit="m-curta-1"]');
+    await page.waitForSelector("#custom-dialog[open]");
+    await page.fill("#d-note", "b".repeat(1000));
+    await page.click("#custom-save");
+    assert.match(await page.textContent("#custom-error"), /most this app can store/);
+    assert.equal(await page.isVisible("#custom-dialog"), true);
+    assert.equal(JSON.parse(await raw(page)).details["m-curta-1"], undefined);
+    await page.keyboard.press("Escape");
+    await assertClean(problems);
+    await context.close();
+});
+
+test("stored data over the size limit still loads; its backup is downloaded but marked too large to import", async () => {
+    const { context, page, problems } = await open();
+    const limits = await sizeLimits(page);
+    await page.evaluate(buildLarge, { target: limits.state + 5000, ch: "a", key: KEY, extra: true });
+    await page.reload();
+    await page.waitForSelector("#list li");
+    assert.equal(await page.locator('[data-banner="stored"]').count(), 0);
+    assert.equal((await stats(page)).owned, "1");
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#export-download")]);
+    assert.match(download.suggestedFilename(), /-too-large\.json$/);
+    assert.match(await page.textContent('[data-banner="export"]'), /than this version of the app can import/);
+    assert.equal(await page.textContent("#backup-status"), "No backup made on this device yet.");
+    await assertClean(problems);
+    await context.close();
+});
+
+test("storage emptied by another page: the collection stays shown, a copy is saved, saving stops until restored", async () => {
+    const { context, page, problems } = await open();
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    const other = await context.newPage();
+    await other.goto(baseUrl);
+    await other.evaluate(() => localStorage.clear());
+    await page.waitForSelector('[data-banner="stored"]');
+    assert.match(await page.textContent('[data-banner="stored"]'), /removed by another page.*a copy .*is saved under Manage.*Saving is off/);
+    assert.equal((await stats(page)).owned, "1");
+    const copies = await KEYS(page, ".cleared.");
+    assert.equal(copies.length, 1);
+    assert.deepEqual(JSON.parse(await raw(page, copies[0])).items, { "m-curta-1": "owned" });
+    assert.equal(await page.isVisible("#recovery"), true);
+    assert.match(await page.textContent("#recovery-pick"), /Removed by another page/);
+    // Changes made now are not saved, but are kept in the window and restored with the rest.
+    await button(page, "m-curta-2", "wish").click();
+    await settle(page);
+    assert.equal(await raw(page), null);
+    await page.click('[data-banner="stored"] button:has-text("Restore it")');
+    await settle(page);
+    assert.deepEqual(JSON.parse(await raw(page)).items, { "m-curta-1": "owned", "m-curta-2": "wish" });
+    assert.match(await page.textContent('[data-banner="stored"]'), /restored/);
+    await other.waitForFunction(() => document.getElementById("stat-owned").textContent === "1");
+    await assertClean(problems);
+    await context.close();
+});
+
+test("storage emptied by another page: leave it empty, or find that something was stored meanwhile", async () => {
+    let { context, page, problems } = await open();
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    let other = await context.newPage();
+    await other.goto(baseUrl);
+    await other.evaluate((k) => localStorage.removeItem(k), KEY);
+    await page.waitForSelector('[data-banner="stored"] button:has-text("Leave it empty")');
+    await page.click('[data-banner="stored"] button:has-text("Leave it empty")');
+    assert.equal((await stats(page)).owned, "0");
+    await button(page, "m-curta-2", "wish").click();
+    await settle(page);
+    assert.deepEqual(JSON.parse(await raw(page)).items, { "m-curta-2": "wish" });
+    assert.equal((await KEYS(page, ".cleared.")).length, 1, "the removed collection stays saved");
+    await assertClean(problems);
+    await context.close();
+
+    // Restore never overwrites a collection stored after the removal (written here by this page itself,
+    // so no storage event announces it).
+    ({ context, page, problems } = await open());
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    other = await context.newPage();
+    await other.goto(baseUrl);
+    await other.evaluate(() => localStorage.clear());
+    await page.waitForSelector('[data-banner="stored"] button:has-text("Restore it")');
+    const newer = JSON.stringify({ schemaVersion: 4, updatedAt: "2026-12-28T12:00:00.000Z", items: { "m-curta-2": "wish" } });
+    await page.evaluate((a) => localStorage.setItem(a[0], a[1]), [KEY, newer]);
+    await page.click('[data-banner="stored"] button:has-text("Restore it")');
+    await settle(page);
+    assert.match(await page.textContent('[data-banner="stored"]'), /stored in the meantime, so the removed collection was not restored/);
+    assert.deepEqual(JSON.parse(await raw(page)).items, { "m-curta-2": "wish" });
+    assert.deepEqual(await stats(page), { owned: "0", wish: "1", total: total.toLocaleString("en-GB") });
+    await assertClean(problems);
+    await context.close();
+});
+
+test("at most 3 saved copies of a kind: no copy is deleted without the user, and deleting one lets saving go on", async () => {
+    const init = { script: (k) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1");
+        ["01", "02", "03"].forEach((d) => localStorage.setItem(k + ".damaged.2026-01-" + d + "T00:00:00.000Z", "{old " + d));
+        localStorage.setItem(k, "{broken"); } }, arg: KEY };
+    const { context, page, problems } = await open({ init });
+    assert.match(await page.textContent('[data-banner="stored"]'), /could not be copied aside.*Already 3 copies/);
+    assert.equal(await page.locator('[data-banner="stored"] button:has-text("Start with an empty collection")').count(), 1);
+    assert.equal((await KEYS(page, ".damaged.")).length, 3);
+    assert.equal(await raw(page), "{broken");
+    // Declining the confirmation deletes nothing.
+    page.removeAllListeners("dialog");
+    page.once("dialog", (d) => d.dismiss());
+    await page.selectOption("#recovery-pick", KEY + ".damaged.2026-01-01T00:00:00.000Z");
+    await page.click("#recovery-delete");
+    assert.equal((await KEYS(page, ".damaged.")).length, 3);
+    page.on("dialog", (d) => d.accept());
+    await page.selectOption("#recovery-pick", KEY + ".damaged.2026-01-01T00:00:00.000Z");
+    await page.click("#recovery-delete");
+    const keys = await KEYS(page, ".damaged.");
+    assert.equal(keys.length, 3);
+    assert.ok(!keys.includes(KEY + ".damaged.2026-01-01T00:00:00.000Z"));
+    assert.deepEqual((await Promise.all(keys.map((k) => raw(page, k)))).sort(), ["{broken", "{old 02", "{old 03"]);
+    assert.match(await page.textContent('[data-banner="stored"]'), /a copy stays saved under Manage/);
+    await page.click('[data-banner="stored"] button:has-text("Start with an empty collection")');
+    await settle(page);
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    assert.deepEqual(JSON.parse(await raw(page)).items, { "m-curta-1": "owned" });
+    await assertClean(problems);
+    await context.close();
+});
+
+test("before data is first saved in a new schema version, the old record is kept; the copy goes after saves on 3 days", async () => {
+    const v3 = JSON.stringify({ schemaVersion: 3, items: { "m-curta-1": "owned" }, custom: {}, corrections: {} });
+    const init = { script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1");
+        localStorage.setItem(a[0], a[1]); localStorage.setItem(a[0] + ".pre-v3", "an older copy"); } }, arg: [KEY, v3] };
+    const { context, page, problems } = await open({ init });
+    const today = new Date().toISOString().slice(0, 10);
+    assert.equal(await raw(page), v3, "not rewritten just by opening");
+    await search(page, "curta");
+    await button(page, "m-curta-2", "wish").click();
+    await settle(page);
+    assert.equal(JSON.parse(await raw(page)).schemaVersion, 4);
+    assert.equal(await raw(page, KEY + ".pre-v4"), v3);
+    assert.deepEqual(await KEYS(page, ".pre-v"), [KEY + ".pre-v4", KEY + ".pre-v4.saves"], "only the latest copy is kept");
+    assert.equal(await raw(page, KEY + ".pre-v4.saves"), "1:" + today);
+    assert.match(await page.textContent("#recovery-pick"), /Before the update to storage format 4/);
+    const saveAfterReload = async () => {
+        await page.reload();
+        await page.waitForSelector("#list li");
+        await search(page, "curta");
+        await button(page, "m-curta-2", "wish").click();
+        await settle(page);
+    };
+    await saveAfterReload(); // the same day: not counted again
+    assert.equal(await raw(page, KEY + ".pre-v4.saves"), "1:" + today);
+    await page.evaluate((k) => localStorage.setItem(k, "1:2000-01-01"), KEY + ".pre-v4.saves");
+    await saveAfterReload(); // a second day
+    assert.equal(await raw(page, KEY + ".pre-v4.saves"), "2:" + today);
+    assert.equal(await raw(page, KEY + ".pre-v4"), v3);
+    await page.evaluate((k) => localStorage.setItem(k, "2:2000-01-02"), KEY + ".pre-v4.saves");
+    await saveAfterReload(); // a third day: the copy goes
+    assert.deepEqual(await KEYS(page, ".pre-v"), []);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("no room for the pre-update copy: saving stops until the user continues without it", async () => {
+    const v3 = JSON.stringify({ schemaVersion: 3, items: { "m-curta-1": "owned" }, custom: {}, corrections: {} });
+    const init = { script: (a) => {
+        if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); }
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+            if (String(key).endsWith(".pre-v4")) { throw new DOMException("The quota has been exceeded.", "QuotaExceededError"); }
+            return setItem.call(this, key, value);
+        };
+    }, arg: [KEY, v3] };
+    const { context, page, problems } = await open({ init });
+    await search(page, "curta");
+    await button(page, "m-curta-2", "wish").click();
+    await settle(page);
+    assert.match(await page.textContent('[data-banner="stored"]'), /not enough room for that copy. Saving is off/);
+    assert.equal(await raw(page), v3);
+    await page.click('[data-banner="stored"] button:has-text("Continue without a copy")');
+    await settle(page);
+    const data = JSON.parse(await raw(page));
+    assert.equal(data.schemaVersion, 4);
+    assert.deepEqual(data.items, { "m-curta-1": "owned", "m-curta-2": "wish" });
+    assert.deepEqual(await KEYS(page, ".pre-v"), []);
+    await assertClean(problems);
+    await context.close();
+});
+
+// Findings of the adversarial review of 2026-12-28 (R1 to R4 reproduced them before the fixes) ---------------------
+
+test("while a removed collection is shown, another window's write does not replace it silently, even when no copy could be made", async () => {
+    const init = { script: (k) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1");
+        ["01", "02", "03"].forEach((d) => localStorage.setItem(k + ".cleared.2026-01-" + d + "T00:00:00.000Z", "old " + d)); } }, arg: KEY };
+    const { context, page, problems } = await open({ init });
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    const other = await context.newPage();
+    await other.goto(baseUrl);
+    await other.evaluate((k) => localStorage.removeItem(k), KEY);
+    await page.waitForSelector('[data-banner="stored"]');
+    assert.match(await page.textContent('[data-banner="stored"]'), /a copy could not be saved.*Already 3 copies/);
+    // A fresh window (for example the installed app opened from the home screen) starts empty and saves a mark.
+    const fresh = await context.newPage();
+    await fresh.goto(baseUrl);
+    await fresh.waitForSelector("#list li");
+    await search(fresh, "curta");
+    await button(fresh, "m-curta-2", "wish").click();
+    await settle(fresh);
+    await page.waitForFunction(() => /Another window stored a collection/.test(document.querySelector('[data-banner="stored"]').textContent));
+    assert.equal(await page.evaluate(() => window.CALCINV.state().lock), "cleared");
+    assert.deepEqual(await stats(page), { owned: "1", wish: "0", total: total.toLocaleString("en-GB") });
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click('[data-banner="stored"] button:has-text("Download this collection")')]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(await download.path(), "utf8")).items, { "m-curta-1": "owned" });
+    await page.click('[data-banner="stored"] button:has-text("Show the stored collection")');
+    assert.deepEqual(await stats(page), { owned: "0", wish: "1", total: total.toLocaleString("en-GB") });
+    await assertClean(problems);
+    await context.close();
+});
+
+test("a removal after damaged data was set aside is detected: the last known collection stays shown and is copied", async () => {
+    const { context, page, problems } = await open();
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    const other = await context.newPage();
+    await other.goto(baseUrl);
+    await other.evaluate((k) => localStorage.setItem(k, "{broken"), KEY);
+    await page.waitForFunction(() => /damaged/.test((document.querySelector('[data-banner="stored"]') || {}).textContent || ""));
+    await other.evaluate((k) => localStorage.removeItem(k), KEY);
+    await page.waitForFunction(() => window.CALCINV.state().lock === "cleared");
+    assert.equal((await stats(page)).owned, "1");
+    const copies = await KEYS(page, ".cleared.");
+    assert.equal(copies.length, 1);
+    assert.deepEqual(JSON.parse(await raw(page, copies[0])).items, { "m-curta-1": "owned" });
+    await assertClean(problems);
+    await context.close();
+});
+
+test("changes made while a removed collection is shown are kept in its copy; export needs no warning then", async () => {
+    const dialogs = [];
+    const { context, page, problems } = await open({ dialog: (d) => { dialogs.push(d.message()); d.accept(); } });
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    const other = await context.newPage();
+    await other.goto(baseUrl);
+    await other.evaluate(() => localStorage.clear());
+    await page.waitForSelector('[data-banner="stored"] button:has-text("Leave it empty")');
+    await button(page, "m-curta-2", "wish").click();
+    await settle(page);
+    let copies = await KEYS(page, ".cleared.");
+    assert.equal(copies.length, 1, "the same copy is updated");
+    assert.deepEqual(JSON.parse(await raw(page, copies[0])).items, { "m-curta-1": "owned", "m-curta-2": "wish" });
+    const backup = await exportFile(page);
+    assert.deepEqual(backup.items, { "m-curta-1": "owned", "m-curta-2": "wish" });
+    assert.deepEqual(dialogs, [], "no 'NOT in this backup' warning: the backup holds everything shown");
+    await page.click('[data-banner="stored"] button:has-text("Leave it empty")');
+    assert.match(dialogs.join(" "), /stays saved under Manage/);
+    copies = await KEYS(page, ".cleared.");
+    assert.deepEqual(JSON.parse(await raw(page, copies[0])).items, { "m-curta-1": "owned", "m-curta-2": "wish" });
+    await assertClean(problems);
+    await context.close();
+});
+
+test("the import's count limits hold for the collection too: marks past them are refused, and a backup past them is marked too large", async () => {
+    const { context, page, problems } = await open();
+    const items = {};
+    for (let i = 0; i < 20000; i += 1) { items[String(100000 + i)] = "wish"; }
+    await importText(page, JSON.stringify({ app: "calculator-inventory", schemaVersion: 4, items }));
+    await page.waitForSelector("#import-review:not([hidden])");
+    await page.click("#import-replace");
+    await settle(page);
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await page.waitForSelector('[data-banner="size"]');
+    assert.equal(Object.keys(JSON.parse(await raw(page)).items).length, 20000);
+    // Stored data past the count limit (for example from two windows at once) still exports, marked too large.
+    await page.evaluate((k) => { const d = JSON.parse(localStorage.getItem(k)); d.items["m-curta-1"] = "owned"; localStorage.setItem(k, JSON.stringify(d)); }, KEY);
+    await page.reload();
+    await page.waitForSelector("#list li");
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#export-download")]);
+    assert.match(download.suggestedFilename(), /-too-large\.json$/);
+    assert.equal(await page.textContent("#backup-status"), "No backup made on this device yet.");
+    await assertClean(problems);
     await context.close();
 });

@@ -4,6 +4,38 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-28: size limit, every backup imports again, storage emptied by another page, pre-update copy, copy cap
+
+Brings persistence in line with the updated ai-hub skill `mobile-single-file-web-app` (persistence and testing references, ai-hub `082d495`).
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Data, static and generator tests | 22/22 | pass |
+| Browser tests | 70/70 (57 earlier tests, four with updated assertions: the import limit, the reworded messages, the copy's start counter; plus 13 new) | pass |
+| Each new test fails on a broken version | Nine fixes were broken one at a time (no size check, no compact export, the old 1 MB limit, no detection of a removed key, a restore that overwrites, no copy cap, no pre-update copy, a copy that is never removed, a too-large export not flagged): the matching tests failed each time. The five tests for the review findings fail on the code before those fixes | pass |
+| Chromium `localStorage` capacity | 5,242,308 characters per origin (pinned Chromium 143), the basis for the 2.5 million character limit | pass |
+| Adversarial review of this change (a separate agent, given the rules and the diff) | 3 high, 3 medium and 7 low findings, see below | pass |
+| The new messages on the owner's phone | not reported yet | not-run |
+
+New tests cover: the largest collection the limits allow, worst case in characters (`"`) and in bytes (`€`), stored, exported and imported again; growth past the size limit refused (a mark, the form) and shrinking allowed; stored data over the limit loads and its backup is marked too large and not counted; marks past the import's count limits refused, and a backup past them marked too large; storage emptied by another page (copy, saving off, changes kept in the copy, restore, leave empty, restore dropped when something was stored meanwhile, another window's write while locked, removal after damaged data was set aside); the copy cap (no copy deleted without confirmation, deleting one lets saving go on); the pre-update copy (written before the first save in version 4, only the latest kept, removed after saves on 3 days, a full quota during the copy).
+
+Review findings:
+
+| ID | Severity | Finding | Status |
+| --- | --- | --- | --- |
+| H1 | high | While a removed collection was shown, another window's write lifted the lock and replaced it silently, losing it if no copy could be made | fixed: the lock stays, with *Download* and *Show the stored collection*; test added |
+| H2 | high | After damaged data was set aside, a removal of the key was not detected and the window continued empty | fixed: detection is based on the last known collection; test added |
+| H3 | high | A backup past the import's count limits (more than 20,000 entries) was counted as a backup but did not import | fixed: growth past the count limits is refused, and an export is checked to import before it counts; test added |
+| M1 | medium | Changes made while the removed collection was shown were in no copy, and *Leave it empty* dropped them | fixed: the copy is updated with each change; test added |
+| M2 | medium | Under that lock, the export warned that the backup was incomplete | fixed: no warning under that lock; test added |
+| M3 | medium | A restore dropped outside `restoreCleared` gave no message | fixed: `save()` reports it |
+| L1 | low | `save()` replays on freshly read data and does not re-check the size, so two windows can take the collection past the limit | open: documented; the export check marks such a backup too large |
+| L2 | low | A failed overwrite of the pre-update copy removes the older copy under the same key | open: only after a storage downgrade |
+| L3 | low | The pre-update copy went after 3 quick reloads | fixed: counted on 3 different days; test updated |
+| L4 to L7 | low | Deleting the matching copy under the lock re-creates it; a write lifts the pre-update lock until the next save; *Leave it empty* wording when another window restored; the copy cap is not atomic across windows without Web Locks | open: no data at risk |
+
+Not verified: the messages and the Manage, Saved copies list on the phone; Chrome's real quota on the phone (it may differ from the desktop build); the re-review of the fixes by the reviewer.
+
 ## Change of 2026-12-27: your own details, number owned, entries filter, backup reminder
 
 | Check | Result | Status |

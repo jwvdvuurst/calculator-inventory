@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RJjUIN8SwhGriMUboWB5aJXlodHtsXF5+J2YZbhZ6Nc='; style-src 'sha256-GMk2qMVCfmQFJmTLz82EIQX9JHbOi5Zjj2KEKDxjpTw='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5rqogiTLi3apPU3Bsqf0ibAMkEEp7Pw9/G9MCfS1hZc='; style-src 'sha256-GMk2qMVCfmQFJmTLz82EIQX9JHbOi5Zjj2KEKDxjpTw='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="4125172b6a1babe6">
+<meta name="app-version" content="538c47e0312ea637">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -304,13 +304,13 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             </div>
 
             <div class="panel" id="recovery" hidden>
-                <h3>Saved damaged data</h3>
+                <h3>Saved copies</h3>
                 <p id="recovery-text"></p>
                 <p><label for="recovery-pick">Copy to download</label></p>
                 <p><select id="recovery-pick"></select></p>
                 <div class="actions">
-                    <button type="button" id="recovery-download">Download saved data</button>
-                    <button type="button" class="danger" id="recovery-delete">Delete saved data</button>
+                    <button type="button" id="recovery-download">Download this copy</button>
+                    <button type="button" class="danger" id="recovery-delete">Delete this copy</button>
                 </div>
             </div>
         </section>
@@ -411,7 +411,15 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         ID: /^(?:[0-9]{5,6}|m-[a-z0-9]+(?:-[a-z0-9]+)*|u-[a-z0-9]{6,24})$/,
         CUSTOM_ID: /^u-[a-z0-9]{6,24}$/,
         STATUSES: new Set(["owned", "wish"]),
-        MAX_IMPORT_BYTES: 1024 * 1024,
+        // The stored collection (its JSON text) may grow to MAX_STATE_CHARS characters. Browsers give a
+        // site about 5.2 million characters of localStorage, so the collection plus one safety copy fit.
+        // Every backup must import again: a backup is the collection plus a few fields, so the import
+        // limit is the collection limit plus a margin; in bytes it is 3 times that (UTF-8 needs at most
+        // 3 bytes per character of JavaScript text).
+        MAX_STATE_CHARS: 2500000,
+        MAX_IMPORT_CHARS: 2500000 + 1000,
+        MAX_IMPORT_BYTES: 3 * (2500000 + 1000),
+        MAX_COPIES: 3,           // saved copies (damaged, removed by another page) of each kind
         MAX_IDS: 20000,          // per import file and for the collection after a merge
         MAX_CUSTOM: 2000,        // calculators added by the user, per file and after a merge
         YEAR_MIN: 1600,
@@ -839,6 +847,10 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             Array.from(collection.details.keys()).sort().forEach(function (id) { details[id] = Object.assign({}, collection.details.get(id)); });
             return { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: collection.updatedAt, items: items, custom: custom, corrections: corrections, details: details };
         },
+        /** The size of a collection as stored, in characters (with a full-length updatedAt). */
+        size(collection) {
+            return JSON.stringify(Collection.serialise(Object.assign({}, collection, { updatedAt: "2000-01-01T00:00:00.000Z" }))).length;
+        },
 
         stats(collection, catalogue) {
             let owned = 0, wish = 0, unknown = 0, units = 0;
@@ -864,8 +876,14 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
     const Storage = {
         KEY: "calcinv.collection.v1",
         QUARANTINE_PREFIX: "calcinv.collection.v1.damaged.",
+        CLEARED_PREFIX: "calcinv.collection.v1.cleared.",
+        // Saved copies: damaged data, data removed by another page, and the copy made before a schema update.
+        COPY: /^calcinv\.collection\.v1\.(?:(damaged|cleared)\.[0-9TZ:.-]{1,30}|pre-v[0-9]{1,4})$/,
         store: null,
         available: false,
+        capReached: false,              // the last copy failed because MAX_COPIES copies of that kind exist
+        lastWritten: null,              // the text of the last write() call
+        lastCopyKey: null,              // the key of the copy that the last successful quarantine() made or found
 
         init() {
             try {
@@ -882,16 +900,21 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             return Storage.available;
         },
 
-        /** Returns { state: "empty" | "ok" | "corrupt" | "newer", collection?, dropped?, raw?, error? }. */
+        /**
+         * Returns { state: "empty" | "ok" | "corrupt" | "newer", collection?, dropped?, raw?, version?, error? }.
+         * version is the schema version as stored, before migration (0 for the hypothetical array form).
+         */
         read() {
-            if (!Storage.available) { return { state: "empty" }; }
+            if (!Storage.available) { return { state: "empty", raw: null }; }
             let raw;
             try { raw = Storage.store.getItem(Storage.KEY); } catch (error) { return { state: "corrupt", raw: null, error: "Reading failed." }; }
-            if (raw === null) { return { state: "empty" }; }
+            if (raw === null) { return { state: "empty", raw: null }; }
             let parsed;
             try { parsed = JSON.parse(raw); } catch (error) { return { state: "corrupt", raw: raw, error: "Not valid JSON." }; }
             const result = Collection.parse(parsed, true);
-            if (result.ok) { return { state: "ok", collection: result.collection, dropped: result.dropped, raw: raw }; }
+            if (result.ok) {
+                return { state: "ok", collection: result.collection, dropped: result.dropped, raw: raw, version: Array.isArray(parsed) ? 0 : parsed.schemaVersion };
+            }
             return { state: result.newer ? "newer" : "corrupt", raw: raw, error: result.error };
         },
 
@@ -901,30 +924,89 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 const keys = [];
                 for (let i = 0; i < Storage.store.length; i += 1) {
                     const key = Storage.store.key(i);
-                    if (key && key.indexOf(Storage.QUARANTINE_PREFIX) === 0) { keys.push(key); }
+                    if (key && Storage.COPY.test(key)) { keys.push(key); }
                 }
                 return keys.sort();
             } catch (error) {
                 return [];
             }
         },
-        /** Copy damaged data aside (once per distinct value) before anything may overwrite the main key. */
-        quarantine(raw) {
+        /**
+         * Copy data aside (once per distinct value) before anything may overwrite or forget it. kind is
+         * "damaged" (the default) or "cleared". At most MAX_COPIES copies of a kind are kept: when that many
+         * exist, nothing is deleted without the user's say, and the copy fails (capReached is set).
+         */
+        quarantine(raw, kind) {
+            Storage.capReached = false;
             if (!Storage.available || raw === null || raw === undefined) { return false; }
+            const prefix = kind === "cleared" ? Storage.CLEARED_PREFIX : Storage.QUARANTINE_PREFIX;
             try {
-                if (Storage.quarantined().some(function (k) { return Storage.store.getItem(k) === raw; })) { return true; }
-                const key = Storage.QUARANTINE_PREFIX + new Date().toISOString();
+                const same = Storage.quarantined().filter(function (k) { return k.indexOf(prefix) === 0; });
+                const existing = same.filter(function (k) { return Storage.store.getItem(k) === raw; })[0];
+                if (existing) { Storage.lastCopyKey = existing; return true; }
+                if (same.length >= Validation.MAX_COPIES) { Storage.capReached = true; return false; }
+                const stamp = new Date().toISOString();
+                let key = prefix + stamp;
+                for (let n = 1; Storage.store.getItem(key) !== null; n += 1) { key = prefix + stamp + "-" + n; }
                 Storage.store.setItem(key, raw);
+                Storage.lastCopyKey = key;
                 return Storage.store.getItem(key) === raw;
             } catch (error) {
                 return false;
             }
+        },
+        /** Remove saved copies (and the start counter of a pre-update copy). */
+        removeCopies(keys) {
+            keys.forEach(function (key) {
+                try {
+                    Storage.store.removeItem(key);
+                    if (/\.pre-v[0-9]+$/.test(key)) { Storage.store.removeItem(key + ".saves"); }
+                } catch (error) { /* the panel shows what is left */ }
+            });
+        },
+
+        /** The key of the copy made before data is first saved in this schema version. */
+        preKey() { return Storage.KEY + ".pre-v" + Collection.SCHEMA_VERSION; },
+        /**
+         * Before the first save that writes a new schema version, keep the stored record as it was. Only
+         * the latest such copy is kept. Returns true when the copy is stored.
+         */
+        preMigrationCopy(raw) {
+            if (!Storage.available) { return false; }
+            const key = Storage.preKey();
+            try {
+                Storage.store.setItem(key, raw);
+                if (Storage.store.getItem(key) !== raw) { return false; }
+                Storage.store.setItem(key + ".saves", "0:");
+            } catch (error) {
+                try { Storage.store.removeItem(key); } catch (ignored) { /* nothing was stored */ }
+                return false;
+            }
+            Storage.removeCopies(Storage.quarantined().filter(function (k) { return /\.pre-v[0-9]+$/.test(k) && k !== key; }));
+            return true;
+        },
+        /**
+         * Called once per start after a successful save. The pre-update copy goes after successful saves
+         * on 3 different days (".saves" holds "count:last day counted"), so a few quick reloads do not remove it.
+         */
+        countSavedStart() {
+            if (!Storage.available) { return; }
+            const key = Storage.preKey();
+            try {
+                if (Storage.store.getItem(key) === null) { return; }
+                const parts = String(Storage.store.getItem(key + ".saves") || "").split(":");
+                const today = new Date().toISOString().slice(0, 10);
+                if (parts[1] === today) { return; }
+                const count = (parseInt(parts[0], 10) || 0) + 1;
+                if (count >= 3) { Storage.removeCopies([key]); } else { Storage.store.setItem(key + ".saves", count + ":" + today); }
+            } catch (error) { /* tried again on the next start */ }
         },
 
         /** Write and read back. Returns true only when the data is really stored. */
         write(collection) {
             if (!Storage.available) { return false; }
             const text = JSON.stringify(Collection.serialise(collection));
+            Storage.lastWritten = text;
             try {
                 Storage.store.setItem(Storage.KEY, text);
                 return Storage.store.getItem(Storage.KEY) === text;
@@ -1022,10 +1104,16 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             const pad = function (n) { return String(n).padStart(2, "0"); };
             return "calculator-collection-" + date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + ".json";
         },
+        /** The backup as JSON: indented for reading, or compact when indenting would make it too large to import. */
         exportText(collection, catalogue) {
-            const record = Collection.serialise(collection);
-            return JSON.stringify(Object.assign({ app: APP_ID, exportedAt: new Date().toISOString(),
-                catalogueVersion: catalogue.version }, record), null, 2);
+            const record = Object.assign({ app: APP_ID, exportedAt: new Date().toISOString(), catalogueVersion: catalogue.version },
+                Collection.serialise(collection));
+            const readable = JSON.stringify(record, null, 2);
+            return readable.length <= Validation.MAX_IMPORT_CHARS ? readable : JSON.stringify(record);
+        },
+        /** Whether a backup text is within the import limits (in characters and in UTF-8 bytes). */
+        importable(text) {
+            return text.length <= Validation.MAX_IMPORT_CHARS && new Blob([text]).size <= Validation.MAX_IMPORT_BYTES;
         },
         download(text, name, type) {
             const url = URL.createObjectURL(new Blob([text], { type: type }));
@@ -1091,14 +1179,14 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         },
         async readFile(file) {
             if (!file) { throw Validation.userError("No file chosen."); }
-            if (file.size > Validation.MAX_IMPORT_BYTES) { throw Validation.userError("The file is too large (1 MB at most)."); }
+            if (file.size > Validation.MAX_IMPORT_BYTES) { throw Validation.userError("The file is too large to be a backup of this app."); }
             const text = typeof file.text === "function" ? await file.text() : await new Promise(function (resolve, reject) {
                 const reader = new FileReader();
                 reader.onload = function () { resolve(String(reader.result)); };
                 reader.onerror = function () { reject(Validation.userError("The file could not be read.")); };
                 reader.readAsText(file);
             });
-            if (text.length > Validation.MAX_IMPORT_BYTES) { throw Validation.userError("The file is too large (1 MB at most)."); }
+            if (text.length > Validation.MAX_IMPORT_CHARS) { throw Validation.userError("The file is too large to be a backup of this app."); }
             return text;
         },
         /** Validate untrusted import text. Returns { ok, error } or { ok, incoming, owned, wish, unknown }. */
@@ -1187,8 +1275,15 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         query: { text: "", status: "all", brand: "", form: "", decade: "", entries: "", sort: "brand" },
         limit: 100,
         writable: true,
-        lock: null,                     // why writing is off: null | "newer" | "damaged"
+        lock: null,                     // why writing is off: null | "newer" | "damaged" | "cleared" | "precopy"
         lockedRaw: null,
+        storedRaw: null,                // the stored text at the last good read (null: nothing stored)
+        storedVersion: null,            // its schema version as stored, before migration
+        skipPreCopy: false,             // the user chose to update the stored data without a pre-update copy
+        countedStart: false,            // a successful save in this window was counted for the pre-update copy
+        restoreSkipped: false,          // a restore was dropped because something was stored in the meantime
+        clearedKey: null,               // the key of the saved copy of a collection that another page removed
+        clearedReplaced: false,         // while that collection is shown, another window stored something else
         saveFailed: false,
         pendingImport: null,
         editing: null,                  // id of the calculator open in the form (added or catalogue), or null for a new one
@@ -1221,7 +1316,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             Transfer.mergeCustom(corrections, op.corrections).forEach(function (entry, id) { corrections.set(id, entry); });
             Transfer.mergeCustom(details, op.details).forEach(function (entry, id) { details.set(id, entry); });
         }
-        else if (op.type === "replace") {
+        else if (op.type === "replace" || op.type === "restore") {
+            // "restore" puts back a collection that another page removed; save() drops it if anything was stored meanwhile.
             items.clear(); op.items.forEach(function (status, id) { items.set(id, status); });
             custom.clear(); op.custom.forEach(function (entry, id) { custom.set(id, entry); });
             corrections.clear(); op.corrections.forEach(function (entry, id) { corrections.set(id, entry); });
@@ -1260,12 +1356,90 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         State.writable = false;
         State.lock = reason;
         State.lockedRaw = raw;
-        const actions = [{ label: "Download the stored data", run: function () {
+        const actions = [{ label: reason === "cleared" ? "Download this collection" : "Download the stored data", run: function () {
             Transfer.download(State.lockedRaw || "", "calculator-collection-stored-data.json", "application/json");
         } }];
         if (reason === "newer") { actions.push({ label: "Set this data aside and continue here", run: setAsideAndContinue }); }
         if (startEmpty) { actions.push({ label: "Start with an empty collection", run: startEmptyAfterDamage }); }
+        if (reason === "cleared") {
+            actions.push({ label: "Restore it", run: restoreCleared }, { label: "Leave it empty", run: leaveClearedEmpty });
+        }
+        if (reason === "precopy") { actions.push({ label: "Continue without a copy", run: continueWithoutPreCopy }); }
+        if (Storage.capReached && (reason === "damaged" || reason === "cleared")) {
+            message += " Already " + Validation.MAX_COPIES + " copies of this kind are saved: download and delete them under Manage, Saved copies, and saving can continue.";
+        }
         View.banner("stored", message, true, actions);
+    }
+
+    function isEmpty(data) {
+        return !(data.items.size || data.custom.size || data.corrections.size || data.details.size);
+    }
+
+    /**
+     * The stored collection disappeared while this window shows one: another page on this site emptied
+     * localStorage, or removed the key. Keep showing it, save a copy, stop saving and let the user decide.
+     */
+    function storageWasCleared() {
+        const shown = JSON.stringify(Collection.serialise(State.collection));
+        const copied = Storage.quarantine(shown, "cleared");
+        State.clearedKey = copied ? Storage.lastCopyKey : null;
+        State.clearedReplaced = false;
+        lockStorage("cleared", shown, clearedMessage(copied));
+    }
+
+    function clearedMessage(copied) {
+        return "The stored collection was removed by another page or app on this site. This window still shows it" +
+            (copied ? ", and a copy (with any changes you make now) is saved under Manage. " : ", but a copy could not be saved, so download it now. ") +
+            "Saving is off until you choose: restore it, or leave the storage empty.";
+    }
+
+    /** While the collection is removed, keep its saved copy and the download up to date with changes made in this window. */
+    function refreshClearedCopy() {
+        const shown = JSON.stringify(Collection.serialise(State.collection));
+        if (shown === State.lockedRaw) { return; }
+        State.lockedRaw = shown;
+        let copied = false;
+        if (State.clearedKey) {
+            try { Storage.store.setItem(State.clearedKey, shown); copied = Storage.store.getItem(State.clearedKey) === shown; } catch (error) { copied = false; }
+        }
+        if (!copied) {
+            copied = Storage.quarantine(shown, "cleared");
+            State.clearedKey = copied ? Storage.lastCopyKey : null;
+        }
+        if (!copied) {
+            if (State.clearedReplaced) { clearedReplacedBanner(); } else { lockStorage("cleared", shown, clearedMessage(false)); }
+        }
+    }
+
+    /** Whether two collections hold the same data (updatedAt aside). */
+    function sameCollection(a, b) {
+        const text = function (c) { return JSON.stringify(Collection.serialise(Object.assign({}, c, { updatedAt: null }))); };
+        return text(a) === text(b);
+    }
+
+    /** Another window stored something while this one still shows the removed collection: never adopt it silently. */
+    function clearedReplacedBanner() {
+        const copied = hasClearedCopy(State.lockedRaw);
+        View.banner("stored", "Another window stored a collection after yours was removed. This window still shows yours" +
+            (copied ? ", and a copy is saved under Manage, Saved copies. " : ", but a copy could not be saved, so download it now. ") +
+            "Saving is off. Download it, or show the collection that is stored now.", true, [
+            { label: "Download this collection", run: function () { Transfer.download(State.lockedRaw || "", "calculator-collection-stored-data.json", "application/json"); } },
+            { label: "Show the stored collection", run: showStoredAfterClear }
+        ]);
+    }
+
+    function showStoredAfterClear() {
+        const copied = hasClearedCopy(State.lockedRaw);
+        if (!window.confirm("Show the collection that is stored now? " + (copied
+                ? "The collection this window showed stays saved under Manage, Saved copies."
+                : "The collection this window shows could not be saved and will be lost: download it first."))) {
+            return;
+        }
+        State.pending = []; State.unconfirmed = [];
+        State.writable = true; State.lock = null; State.lockedRaw = null; State.clearedKey = null; State.clearedReplaced = false;
+        View.banner("stored", null);
+        syncFromStorage();
+        recompute(); View.stats(); View.list(); View.storageStatus(false); recoveryPanel();
     }
 
     /**
@@ -1276,8 +1450,27 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
     function syncFromStorage() {
         if (!Storage.available) { return false; }
         const result = Storage.read();
+        if (State.lock === "cleared") {
+            if (result.state === "empty") { return false; }
+            if (!(result.state === "ok" && sameCollection(result.collection, State.collection))) {
+                // Something else was stored meanwhile (for example by another window): keep showing the
+                // removed collection and keep saving off until the user chooses.
+                if (result.state === "ok") { State.storedRaw = result.raw; }
+                if (!State.clearedReplaced) { State.clearedReplaced = true; clearedReplacedBanner(); }
+                return false;
+            }
+            State.clearedKey = null; State.clearedReplaced = false; // another window restored this very collection
+        }
+        if (result.state === "empty" && State.hadGood && !isEmpty(State.base)) {
+            // A collection was stored (or is the last known one) and now nothing is: removed by another page,
+            // not by this app (clearing in the app stores an empty collection). Never silently continue empty.
+            storageWasCleared();
+            return false;
+        }
         if (result.state === "ok" || result.state === "empty") {
             if (State.lock) { State.writable = true; State.lock = null; State.lockedRaw = null; View.banner("stored", null); }
+            State.storedRaw = result.raw;
+            State.storedVersion = result.state === "ok" ? result.version : null;
             State.base = result.state === "ok"
                 ? { items: result.collection.items, custom: result.collection.custom, corrections: result.collection.corrections, details: result.collection.details }
                 : { items: new Map(), custom: new Map(), corrections: new Map(), details: new Map() };
@@ -1302,13 +1495,15 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         if (!State.hadGood) {
             // Nothing good was read in this window yet: do not replace the stored data with an empty
             // collection until the user decides.
-            Storage.quarantine(result.raw);
+            const copied = Storage.quarantine(result.raw);
             lockStorage("damaged", result.raw, "The stored collection is damaged (" + result.error + "). Saving is off so nothing is overwritten. " +
-                "Download the data to restore it, or start with an empty collection (a copy stays saved under Manage).", true);
+                (copied ? "Download the data to restore it, or start with an empty collection (a copy stays saved under Manage)."
+                    : "It could not be copied aside. Download the data to restore it."), true);
             return false;
         }
         if (Storage.quarantine(result.raw)) {
             State.writable = true; State.lock = null; State.lockedRaw = null;
+            State.storedRaw = null; State.storedVersion = null; // the damaged text is copied aside; it needs no pre-update copy
             View.banner("stored", "The stored collection was damaged (" + result.error + "). A copy was saved; you continue with the last known collection" +
                 (State.base.items.size || State.base.custom.size || State.base.corrections.size || State.base.details.size ? "" : " (empty)") + ". Restore from a backup if needed.", true);
             return true;
@@ -1322,6 +1517,20 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         let ok = false;
         try {
             if (Storage.available && syncFromStorage()) {
+                if (State.storedRaw !== null && State.pending.some(function (p) { return p.type === "restore"; })) {
+                    // Something was stored after the collection was removed: never overwrite it with the old one.
+                    State.pending = State.pending.filter(function (p) { return p.type !== "restore"; });
+                    State.restoreSkipped = true;
+                    View.banner("stored", "A collection was stored in the meantime, so the removed collection was not restored; this window now shows the stored one. " +
+                        "The removed collection is kept under Manage, Saved copies (if it could be saved).", true);
+                }
+                if (State.storedRaw !== null && State.storedVersion < Collection.SCHEMA_VERSION && !State.skipPreCopy &&
+                        !Storage.preMigrationCopy(State.storedRaw)) {
+                    lockStorage("precopy", State.storedRaw, "This version of the app stores your collection in a newer format. Before it does, it keeps a copy " +
+                        "in the old format, but there is not enough room for that copy. Saving is off. Download the stored data as a backup first, then continue without a copy.");
+                    State.saveFailed = true;
+                    return false;
+                }
                 const data = copyBase();
                 State.unconfirmed.concat(State.pending).forEach(function (p) { applyOperation(data, p); });
                 const next = { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: new Date().toISOString(), items: data.items,
@@ -1332,8 +1541,12 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                         State.unconfirmed = State.unconfirmed.concat(State.pending.filter(function (p) { return p.type === "set" || p.type === "custom" || p.type === "correct" || p.type === "details"; }));
                     }
                     State.writable = true; State.lock = null; State.lockedRaw = null; State.base = data; State.pending = []; State.collection.updatedAt = next.updatedAt; Storage.requestPersistence();
+                    State.storedRaw = Storage.lastWritten; State.storedVersion = Collection.SCHEMA_VERSION;
+                    if (!State.countedStart) { State.countedStart = true; Storage.countSavedStart(); }
                 }
                 State.saveFailed = !ok;
+            } else if (State.lock === "cleared") {
+                refreshClearedCopy();
             }
         } finally {
             recompute();
@@ -1343,6 +1556,25 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         }
         return ok;
     }
+
+    /**
+     * Whether the collection stays within MAX_STATE_CHARS after these operations. A change that makes a
+     * collection over the limit smaller (or no larger) is always allowed, so the user can tidy up.
+     */
+    function fits(ops) {
+        const shown = State.collection;
+        const data = { items: new Map(shown.items), custom: new Map(shown.custom), corrections: new Map(shown.corrections), details: new Map(shown.details) };
+        [].concat(ops).forEach(function (op) { applyOperation(data, op); });
+        // The import's count limits too, so every backup imports again.
+        const counts = [[data.items, shown.items, Validation.MAX_IDS], [data.custom, shown.custom, Validation.MAX_CUSTOM],
+            [data.corrections, shown.corrections, Validation.MAX_IDS], [data.details, shown.details, Validation.MAX_IDS]];
+        if (counts.some(function (c) { return c[0].size > c[2] && c[0].size > c[1].size; })) { return false; }
+        const size = Collection.size(data);
+        return size <= Validation.MAX_STATE_CHARS || size <= Collection.size(shown);
+    }
+    const TOO_LARGE = "Your collection has reached the most this app can store on the device (" +
+        (Validation.MAX_STATE_CHARS / 1e6).toLocaleString("en-GB") + " million characters of data, " + Validation.MAX_IDS.toLocaleString("en-GB") +
+        " marks, corrections or details, " + Validation.MAX_CUSTOM.toLocaleString("en-GB") + " added calculators). Nothing was changed. Shorten notes or remove entries first.";
 
     /**
      * Record a change and save it. Where the browser offers Web Locks, saves from all tabs of
@@ -1422,7 +1654,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
     };
 
     function startEmptyAfterDamage() {
-        if (!window.confirm("Start with an empty collection? The damaged data stays saved; you can download it under Manage, Saved damaged data.")) { return; }
+        if (!window.confirm("Start with an empty collection? The damaged data stays saved; you can download it under Manage, Saved copies.")) { return; }
         if (!Storage.quarantine(State.lockedRaw)) {
             View.banner("stored", "The damaged data could not be copied aside, so saving stays off. Download it first.", true);
             return;
@@ -1448,13 +1680,63 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         }
         if (!Storage.quarantine(raw) || !Storage.write({ schemaVersion: Collection.SCHEMA_VERSION, updatedAt: new Date().toISOString(), items: State.base.items, custom: State.base.custom,
                 corrections: State.base.corrections, details: State.base.details })) {
-            View.banner("stored", "Setting the data aside failed. Download the data and try again later.", true);
+            View.banner("stored", "Setting the data aside failed. Download the data and try again later." +
+                (Storage.capReached ? " Already " + Validation.MAX_COPIES + " copies are saved: download and delete them under Manage, Saved copies." : ""), true);
             return;
         }
         View.banner("setaside", null);
         const saved = await commit(null);
         View.list();
         View.banner("stored", saved ? "The newer data was set aside. Saving works here again." : "The data was set aside, but saving failed.", !saved);
+    }
+
+    /** Store the collection this window still shows, unless something was stored after it was removed. */
+    async function restoreCleared() {
+        const shown = State.collection;
+        State.unconfirmed = [];
+        State.pending = [{ type: "restore", items: new Map(shown.items), custom: new Map(shown.custom), corrections: new Map(shown.corrections),
+            details: new Map(shown.details) }];
+        State.base = { items: new Map(), custom: new Map(), corrections: new Map(), details: new Map() };
+        State.storedRaw = null;
+        State.restoreSkipped = false;
+        State.writable = true; State.lock = null; State.lockedRaw = null; State.clearedKey = null; State.clearedReplaced = false;
+        View.banner("stored", null);
+        const saved = await commit(null);
+        View.list();
+        if (!State.restoreSkipped) {
+            View.banner("stored", saved ? "Your collection was restored." : "Restoring failed. Download the collection under Manage, Saved copies.", !saved);
+        }
+    }
+
+    function hasClearedCopy(raw) {
+        return Storage.quarantined().some(function (key) {
+            try { return key.indexOf(Storage.CLEARED_PREFIX) === 0 && Storage.store.getItem(key) === raw; } catch (error) { return false; }
+        });
+    }
+
+    /** Accept that the stored collection is gone; its saved copy stays under Manage. */
+    function leaveClearedEmpty() {
+        const copied = hasClearedCopy(State.lockedRaw);
+        if (!window.confirm("Leave the storage empty? This window will show an empty collection. " +
+                (copied ? "The removed collection stays saved under Manage, Saved copies." : "The removed collection could not be saved and will be lost: download it first."))) {
+            return;
+        }
+        State.base = { items: new Map(), custom: new Map(), corrections: new Map(), details: new Map() };
+        State.pending = []; State.unconfirmed = [];
+        State.storedRaw = null; State.storedVersion = null;
+        State.writable = true; State.lock = null; State.lockedRaw = null; State.clearedKey = null; State.clearedReplaced = false;
+        View.banner("stored", null);
+        syncFromStorage();
+        recompute(); View.stats(); View.list(); View.storageStatus(false); recoveryPanel();
+    }
+
+    /** Update the stored data to the new format without keeping a copy in the old format. */
+    function continueWithoutPreCopy() {
+        if (!window.confirm("Continue without a copy in the old format? Make sure you have a backup first.")) { return; }
+        State.skipPreCopy = true;
+        State.writable = true; State.lock = null; State.lockedRaw = null;
+        View.banner("stored", null);
+        commit(null).then(function () { View.list(); });
     }
 
     // ---------------------------------------------------------------------
@@ -1747,7 +2029,9 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         const id = button.dataset.id;
         const act = button.dataset.act;
         const current = State.collection.items.get(id);
-        commit({ type: "set", id: id, value: current === act ? null : act });
+        const op = { type: "set", id: id, value: current === act ? null : act };
+        if (!fits(op)) { View.banner("size", TOO_LARGE, true); return; }
+        commit(op);
         View.refreshRows();
     }
 
@@ -1774,12 +2058,19 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
     }
 
     async function exportCollection(forceDownload) {
-        if (State.lock && !window.confirm("Note: the stored data is protected right now and is NOT in this backup. " +
+        if (State.lock && State.lock !== "cleared" && !window.confirm("Note: the stored data is protected right now and is NOT in this backup. " +
                 "This backup contains only what this window shows. Use ‘Download the stored data’ at the top for that data. Export anyway?")) {
             return;
         }
         const text = Transfer.exportText(State.collection, State.catalogue);
         const name = Transfer.filename(new Date());
+        if (!Transfer.importable(text) || !Transfer.analyse(text, State.catalogue).ok) {
+            // Cannot happen within the limits; if it does anyway, still hand over the data, clearly marked.
+            Transfer.download(text, name.replace(/\.json$/, "-too-large.json"), "application/json");
+            View.banner("export", "Your collection is larger, or has more entries, than this version of the app can import, so this file cannot be restored here yet. " +
+                "It was downloaded anyway; keep it. Shorten notes or remove entries, then make a new backup.", true);
+            return;
+        }
         try {
             const how = forceDownload ? (Transfer.download(text, name, "application/json"), "downloaded") : await Transfer.exportFile(text, name);
             if (how !== "cancelled") {
@@ -1924,15 +2215,21 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 " entries. Nothing was changed; use Replace instead.", true);
             return;
         }
+        const op = { type: mode === "replace" ? "replace" : "merge",
+            items: new Map(analysis.incoming.items), custom: new Map(analysis.incoming.custom), corrections: new Map(analysis.incoming.corrections),
+            details: new Map(analysis.incoming.details) };
+        if (!fits(op)) {
+            View.banner("import", "The collection would become larger than this app can store on the device (" +
+                (Validation.MAX_STATE_CHARS / 1e6).toLocaleString("en-GB") + " million characters). Nothing was changed.", true);
+            return;
+        }
         if (mode === "merge" && !window.confirm("Merge adds or updates " + diff.changed + " calculator(s)" +
                 (diff.newCustom ? " and adds " + diff.newCustom + " calculator(s) added by hand" : "") +
                 (diff.newFixes ? " and adds " + diff.newFixes + " correction(s)" : "") +
                 (diff.newDetails ? " and adds details for " + diff.newDetails + " calculator(s)" : "") + ". Continue?")) {
             return;
         }
-        const saved = await commit({ type: mode === "replace" ? "replace" : "merge",
-            items: new Map(analysis.incoming.items), custom: new Map(analysis.incoming.custom), corrections: new Map(analysis.incoming.corrections),
-            details: new Map(analysis.incoming.details) });
+        const saved = await commit(op);
         View.list();
         View.banner("import", (mode === "replace" ? "Collection replaced." : "Collection merged.") +
             (saved ? "" : " Note: saving failed."), !saved);
@@ -1960,15 +2257,24 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         const pick = $("recovery-pick");
         const chosen = pick.value;
         pick.replaceChildren.apply(pick, keys.slice().reverse().map(function (key) {
-            const option = el("option", null, "Saved " + key.slice(Storage.QUARANTINE_PREFIX.length).replace("T", " ").slice(0, 19));
+            const option = el("option", null, copyLabel(key));
             option.value = key;
             return option;
         }));
         if (keys.indexOf(chosen) !== -1) { pick.value = chosen; }
         $("recovery-text").textContent = keys.length
-            ? (keys.length === 1 ? "1 damaged copy" : keys.length + " damaged copies") +
-              " of an earlier collection " + (keys.length === 1 ? "is" : "are") + " saved. Download a copy to import it again (if it is readable) or to have it repaired, or delete them if you no longer need them."
+            ? (keys.length === 1 ? "1 copy" : keys.length + " copies") + " of your collection " + (keys.length === 1 ? "is" : "are") +
+              " saved on this device. Download a copy to import it again (if it is readable) or to have it repaired, or delete it if you no longer need it."
             : "";
+    }
+
+    /** What a saved copy is, for the list: "Damaged data, saved 2026-12-28 10:15". */
+    function copyLabel(key) {
+        const rest = key.slice(Storage.KEY.length + 1);
+        const pre = /^pre-v([0-9]+)$/.exec(rest);
+        if (pre) { return "Before the update to storage format " + pre[1]; }
+        const when = rest.slice(rest.indexOf(".") + 1).replace("T", " ").slice(0, 16);
+        return (rest.indexOf("cleared.") === 0 ? "Removed by another page, saved " : "Damaged data, saved ") + when;
     }
 
     /** Download the chosen saved copy exactly as it was stored, so a readable one can be imported again. */
@@ -1977,13 +2283,23 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         let raw = null;
         try { raw = Storage.store.getItem(key); } catch (error) { raw = null; }
         if (raw === null) { recoveryPanel(); return; }
-        const stamp = key.slice(Storage.QUARANTINE_PREFIX.length).replace(/[^0-9A-Za-z]/g, "");
+        const stamp = key.slice(Storage.KEY.length + 1).replace(/[^0-9A-Za-z]/g, "");
         Transfer.download(raw, "calculator-collection-saved-" + stamp + ".json", "application/json");
     }
 
+    /** Delete the chosen saved copy. If saving was off because no more copies could be made, try again. */
     function deleteRecovery() {
-        if (!window.confirm("Delete the saved damaged data permanently? Download it first if in doubt.")) { return; }
-        Storage.quarantined().forEach(function (key) { try { Storage.store.removeItem(key); } catch (error) { /* shown below */ } });
+        const key = $("recovery-pick").value;
+        if (!key || !Storage.COPY.test(key)) { recoveryPanel(); return; }
+        if (!window.confirm("Delete the saved copy ‘" + copyLabel(key) + "’ permanently? Download it first if in doubt.")) { return; }
+        Storage.removeCopies([key]);
+        recoveryPanel();
+        if (State.lock === "damaged") {
+            syncFromStorage(); recompute(); View.stats(); View.refreshRows(); View.storageStatus(false);
+        } else if (State.lock === "cleared" && !hasClearedCopy(State.lockedRaw)) {
+            State.lock = null;
+            storageWasCleared();
+        }
         recoveryPanel();
     }
 
@@ -1991,7 +2307,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
     function onStorageEvent(event) {
         if (!Storage.available) { return; }
         if (event.key !== null && event.key !== Storage.KEY) {
-            if (event.key.indexOf(Storage.QUARANTINE_PREFIX) === 0) { recoveryPanel(); }
+            if (Storage.COPY.test(event.key)) { recoveryPanel(); }
             return;
         }
         if (!State.lock) { View.banner("stored", null); }
@@ -2216,6 +2532,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         }
         const target = id || Validation.newCustomId(State.catalogue.ids);
         const ops = [{ type: "custom", id: target, entry: entry }].concat(statusOps(target), detailsOps(target, details.entry));
+        if (!fits(ops)) { customError(TOO_LARGE); return; }
         closeCustomForm();
         const saved = await commit(ops);
         showInList(State.catalogue.byId.get(target));
@@ -2234,6 +2551,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         const entry = Object.keys(fix).length ? Collection.correctionEntry(fix) : null;
         const current = State.collection.corrections.get(id) || null;
         const ops = (JSON.stringify(entry) !== JSON.stringify(current) ? [{ type: "correct", id: id, entry: entry }] : []).concat(statusOps(id), detailsOps(id, details));
+        if (ops.length && !fits(ops)) { customError(TOO_LARGE); return; }
         closeCustomForm();
         if (!ops.length) { return; }
         const saved = await commit(ops);

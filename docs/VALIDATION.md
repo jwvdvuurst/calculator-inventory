@@ -4,6 +4,22 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-28: platform layer and checked external links
+
+Follows the updated ai-hub skill `mobile-single-file-web-app` (architecture: thin platform layer; security: external links; ai-hub `082d495`).
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Data, static and generator tests | 24/24 (2 new: platform checks only inside the markers; no `localStorage.clear()` in any form) | pass |
+| Browser tests | 73/73 (72 earlier tests, one using `CALCINV.Platform` instead of `CALCINV.Links`; plus 1 new) | pass |
+| Existing link URLs unchanged | The earlier tests that compare exact Marktplaats, eBay, Google, calcuseum and intent addresses pass unchanged | pass |
+| New tests fail on broken versions | Planted outside the markers: a `navigator.userAgent` read, a `display-mode` query, a `navigator.locks` check; planted anywhere: `localStorage.clear()`, `Storage.store["clear"]()`, `Storage.prototype.clear.call(…)`: each fails its static test. Without the host check, the link test fails | pass |
+| Encoded dot segments | `%2E%2E` and `%2E` in a path are resolved as `..` and `.` by Chromium and Node, so the skill's advice to encode them does not work; a dots-only segment now gets no link | pass |
+| Independent or adversarial review of this change | not done | not-run |
+| Links and intents on the owner's phone | not reported yet | not-run |
+
+The new browser test checks the exact addresses for names with `# ; ? % / .. &` and a bidi character, a dots-only path segment, a year search with `&`, `=` and `#`, detail links only for calcuseum numbers, the address check (http, another host, a look-alike host, user and password, a port, `javascript:`, not an address), plain text for a refused address, an intent whose query holds an encoded `;`, and the hosts of the links of an added calculator with such a name.
+
 ## Change of 2026-12-28: merge dialog, unconfirmed downloads, reload every copy after an update
 
 Follows the updated ai-hub skill `mobile-single-file-web-app` (import, export and offline-variant references, ai-hub `082d495`).

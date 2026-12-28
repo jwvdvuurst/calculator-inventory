@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-89xKY3BFcxIzhFptIAdVtNwEL2tOQvybmqu8xpKG7QI='; style-src 'sha256-GMk2qMVCfmQFJmTLz82EIQX9JHbOi5Zjj2KEKDxjpTw='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-p6dKgCu1Apu6WmuoFrCFmEV5uipme63ysLm9u/XRZHU='; style-src 'sha256-GMk2qMVCfmQFJmTLz82EIQX9JHbOi5Zjj2KEKDxjpTw='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="894992a3787f09f5">
+<meta name="app-version" content="9ebbdb1ad3847afa">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -477,6 +477,71 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
     };
 
     // ---------------------------------------------------------------------
+    // 1a. Platform: the only code that knows which browser or OS the app runs on
+    // ---------------------------------------------------------------------
+    // PLATFORM-BEGIN
+    /**
+     * The rest of the app asks this object about capabilities and never reads navigator.userAgent,
+     * navigator.platform, display-mode, the share sheet, Web Locks or storage persistence itself
+     * (a static test enforces it). It also builds every external link, from a checked address.
+     */
+    const Platform = {
+        // Recorded exception to "no user-agent checks": in the app installed on Android, a link with
+        // target="_blank" opens a browser tab on top of the app, and there is no feature to detect for that.
+        // Tested with a simulated user agent and display mode.
+        android: /Android/i.test(navigator.userAgent),
+        /** Hosts that external links may go to. */
+        LINK_HOSTS: new Set(["www.marktplaats.nl", "www.ebay.com", "www.google.com", "www.calcuseum.com", "github.com"]),
+
+        isStandalone() {
+            return typeof window.matchMedia === "function" && ["standalone", "fullscreen", "minimal-ui"].some(function (mode) {
+                return window.matchMedia("(display-mode: " + mode + ")").matches;
+            });
+        },
+        canShareFiles(file) {
+            if (typeof navigator.canShare !== "function" || typeof navigator.share !== "function") { return false; }
+            try { return navigator.canShare({ files: [file] }); } catch (error) { return false; }
+        },
+        shareFile(file, title) { return navigator.share({ files: [file], title: title }); },
+        hasWebLocks() { return Boolean(navigator.locks && typeof navigator.locks.request === "function"); },
+        withLock(name, run) { return navigator.locks.request(name, run); },
+        requestPersistence() {
+            if (navigator.storage && typeof navigator.storage.persist === "function") {
+                navigator.storage.persist().catch(function () { /* advisory only */ });
+            }
+        },
+
+        /** The address as a URL object if it is https on an allowed host, without user name, password or port; otherwise null. */
+        checkUrl(address) {
+            let url;
+            try { url = address instanceof URL ? new URL(address.href) : new URL(String(address)); } catch (error) { return null; }
+            return url.protocol === "https:" && Platform.LINK_HOSTS.has(url.host) && !url.username && !url.password && !url.port ? url : null;
+        },
+        /**
+         * The Android intent form of a checked address: intent://host/path?query#Intent;scheme=https;...;end.
+         * Built from the URL object; the fallback address is encoded as a whole, so no text can add its own ;key=value parts.
+         */
+        intent(address) {
+            const url = Platform.checkUrl(address);
+            if (!url) { return null; }
+            return "intent://" + url.host + url.pathname + url.search +
+                "#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=" +
+                encodeURIComponent(url.href) + ";end";
+        },
+        /**
+         * Where an external link goes: { href, newTab }, or null when the address is not allowed. In the app
+         * installed on Android an intent link hands the page to the browser app (or an app that handles the
+         * site); elsewhere it is the plain address in a new tab.
+         */
+        externalLink(address) {
+            const url = Platform.checkUrl(address);
+            if (!url) { return null; }
+            return Platform.android && Platform.isStandalone() ? { href: Platform.intent(url), newTab: false } : { href: url.href, newTab: true };
+        }
+    };
+    // PLATFORM-END
+
+    // ---------------------------------------------------------------------
     // 2. Calculator catalogue (immutable, embedded)
     // ---------------------------------------------------------------------
     const BRANDS = [
@@ -608,10 +673,25 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         yearSearchUrl(brandName, model) {
             const text = (model.toLowerCase().indexOf(brandName.toLowerCase() + " ") === 0 ? model : brandName + " " + model) +
                 " calculator year introduced";
-            return "https://www.google.com/search?q=" + encodeURIComponent(text);
+            const url = new URL("https://www.google.com/search");
+            url.search = "?q=" + encodeURIComponent(text);
+            return url.href;
         },
+        /** The catalogue source's page, from a fixed template and the validated identifier (never from catalogue data). */
         detailUrl(calc) {
-            return /^[0-9]+$/.test(calc.id) ? "https://www.calcuseum.com/SCRAPBOOK/BONUS/" + calc.id + "/1.htm" : null;
+            if (!/^[0-9]{5,6}$/.test(calc.id)) { return null; }
+            const url = new URL("https://www.calcuseum.com/");
+            url.pathname = "/SCRAPBOOK/BONUS/" + calc.id + "/1.htm";
+            return url.href;
+        },
+        /**
+         * Text as one URL path segment: "/" (which servers may reject even as %2F) becomes a space. A segment
+         * of only dots gives null: the URL parser treats "." and ".." as path steps, and "%2E" and "%2E%2E"
+         * as well (tested), so there is no safe way to put such text in the path.
+         */
+        pathSegment(text) {
+            const segment = encodeURIComponent(String(text).replace(/\//g, " "));
+            return /^\.+$/.test(segment) ? null : segment;
         },
         /** Marketplace search text: brand plus model, without calcuseum's version suffixes. */
         searchText(calc) {
@@ -628,11 +708,18 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         marketLinks(calc, thisYear) {
             const year = thisYear || new Date().getFullYear();
             const base = Catalogue.searchText(calc) + (calc.year !== null && year - calc.year > 20 ? " vintage" : "");
-            const q = function (word) { return encodeURIComponent(base + " " + word); };
-            return [
-                { label: "Marktplaats", url: "https://www.marktplaats.nl/q/" + q("rekenmachine") + "/" },
-                { label: "eBay", url: "https://www.ebay.com/sch/i.html?_nkw=" + q("calculator") }
-            ];
+            // Fixed templates; the name goes only into one encoded path segment or the encoded query.
+            const links = [];
+            const segment = Catalogue.pathSegment(base + " rekenmachine");
+            if (segment !== null) {
+                const marktplaats = new URL("https://www.marktplaats.nl/");
+                marktplaats.pathname = "/q/" + segment + "/";
+                links.push({ label: "Marktplaats", url: marktplaats.href });
+            }
+            const ebay = new URL("https://www.ebay.com/sch/i.html");
+            ebay.search = "?_nkw=" + encodeURIComponent(base + " calculator");
+            links.push({ label: "eBay", url: ebay.href });
+            return links;
         }
     };
 
@@ -1032,11 +1119,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             try { Storage.store.setItem(unconfirmed ? Storage.DOWNLOAD_KEY : Storage.BACKUP_KEY, date.toISOString()); } catch (error) { /* shown as no backup */ }
         },
 
-        requestPersistence() {
-            if (navigator.storage && typeof navigator.storage.persist === "function") {
-                navigator.storage.persist().catch(function () { /* advisory only */ });
-            }
-        }
+        requestPersistence() { Platform.requestPersistence(); }
     };
 
     // ---------------------------------------------------------------------
@@ -1164,13 +1247,11 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         /** Share sheet where supported, else a download. */
         async exportFile(text, name, type) {
             const mime = type || "application/json";
-            if (typeof File === "function" && navigator.canShare && navigator.share) {
+            if (typeof File === "function") {
                 const file = new File([text], name, { type: mime });
-                let shareable = false;
-                try { shareable = navigator.canShare({ files: [file] }); } catch (error) { shareable = false; }
-                if (shareable) {
+                if (Platform.canShareFiles(file)) {
                     try {
-                        await navigator.share({ files: [file], title: name });
+                        await Platform.shareFile(file, name);
                         return "shared";
                     } catch (error) {
                         if (error && error.name === "AbortError") { return "cancelled"; }
@@ -1596,7 +1677,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 try { ok = save(Boolean(op)); } finally { State.saving -= 1; resolve(ok); }
             };
             if (Saving.locked()) {
-                navigator.locks.request(Storage.KEY, run).catch(function () { if (!ran) { run(); } });
+                Platform.withLock(Storage.KEY, run).catch(function () { if (!ran) { run(); } });
             } else {
                 run();
                 Saving.verifyLater();
@@ -1611,7 +1692,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
     const Saving = {
         timer: 0,
         rounds: 0,
-        locked() { return Boolean(Storage.available && navigator.locks && typeof navigator.locks.request === "function"); },
+        locked() { return Storage.available && Platform.hasWebLocks(); },
         verifyLater() {
             if (!State.unconfirmed.length || Saving.timer) { return; }
             Saving.timer = setTimeout(Saving.verify, 300 + Math.floor(Math.random() * 300));
@@ -1757,36 +1838,13 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         return node;
     }
 
-    /**
-     * Where links open. In the app installed on Android, a link with target="_blank" opens in a browser
-     * tab on top of the app; an Android intent link hands the page to the browser app (or to an app that
-     * handles the site, such as the eBay app) instead, falling back to the plain address.
-     */
-    const Links = {
-        android: /Android/i.test(navigator.userAgent),
-        installed() {
-            return typeof window.matchMedia === "function" && ["standalone", "fullscreen", "minimal-ui"].some(function (mode) {
-                return window.matchMedia("(display-mode: " + mode + ")").matches;
-            });
-        },
-        /** The intent form of an http(s) address: intent://host/path?query#Intent;scheme=https;...;end */
-        intent(url) {
-            const u = new URL(url);
-            return "intent://" + u.host + u.pathname + u.search + "#Intent;scheme=" + u.protocol.slice(0, -1) +
-                ";action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=" +
-                encodeURIComponent(url) + ";end";
-        },
-        useIntents() { return Links.android && Links.installed(); }
-    };
-
+    /** A link to another website, built by Platform from a checked address; plain text when the address is not allowed. */
     function externalLink(label, url, hidden) {
+        const target = Platform.externalLink(url);
+        if (!target) { return el("span", null, label); }
         const a = el("a", null, label + " ↗");
-        if (Links.useIntents()) {
-            a.href = Links.intent(url);
-        } else {
-            a.href = url;
-            a.target = "_blank";
-        }
+        a.href = target.href;
+        if (target.newTab) { a.target = "_blank"; }
         a.rel = "noopener noreferrer";
         if (hidden) { a.append(el("span", "visually-hidden", " " + hidden + " (opens another website)")); }
         return a;
@@ -2668,7 +2726,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
 
     // Hooks for automated tests (not an API; state() returns the live state).
     window.CALCINV = Object.freeze({ Validation: Validation, Catalogue: Catalogue, Collection: Collection, Query: Query,
-        Transfer: Transfer, Storage: Storage, Links: Links, Details: Details, state: function () { return State; } });
+        Transfer: Transfer, Storage: Storage, Platform: Platform, Details: Details, state: function () { return State; } });
 
     start();
 }());

@@ -1160,7 +1160,7 @@ test("the add form offers a web search for the year once brand and model are fil
 test("in the app installed on Android, links are Android intents that open the browser app", async () => {
     const intent = await (async () => {
         const { context, page } = await open();
-        const result = await page.evaluate(() => window.CALCINV.Links.intent("https://www.ebay.com/sch/i.html?_nkw=HP%2041C%20calculator"));
+        const result = await page.evaluate(() => window.CALCINV.Platform.intent("https://www.ebay.com/sch/i.html?_nkw=HP%2041C%20calculator"));
         // In a normal browser tab, links stay plain addresses that open in a new tab.
         assert.equal(await page.getAttribute("#author a", "target"), "_blank");
         await context.close();
@@ -1841,5 +1841,51 @@ test("a backup through the share sheet is confirmed; a download is recorded as u
     ({ context, page } = await open({ init: withKeys({ "calcinv.lastdownload.v1": days(9), "calcinv.lastbackup.v1": days(8) }) }));
     assert.equal(await page.locator('[data-banner="backup"]').count(), 0);
     assert.match(await page.textContent("#backup-status"), /\(8 days ago\)\.$/);
+    await context.close();
+});
+
+// External links: fixed templates, checked addresses ------------------------------------------------------
+
+test("external links come from fixed templates: names with # ; ? % / .. & and bidi characters stay inside one encoded part", async () => {
+    const { context, page, problems } = await open();
+    const result = await page.evaluate(() => {
+        const { Catalogue, Platform } = window.CALCINV;
+        const calc = (model) => ({ model, brand: "x", market: "Brand", year: null });
+        return {
+            tricky: Catalogue.marketLinks(calc("A#1;2?3%4/5..6&7\u202e"), 2026).map((l) => l.url),
+            slashes: Catalogue.marketLinks(calc("../.."), 2026).map((l) => l.url),
+            dotsOnly: [Catalogue.pathSegment(".."), Catalogue.pathSegment("."), Catalogue.pathSegment("a..")],
+            year: Catalogue.yearSearchUrl("Brand", "X&q=1#y"),
+            detail: [Catalogue.detailUrl({ id: "12345" }), Catalogue.detailUrl({ id: "m-curta-1" }), Catalogue.detailUrl({ id: "1/../x" })],
+            checks: ["https://www.ebay.com/x", "http://www.ebay.com/x", "https://evil.example/x", "https://www.ebay.com.evil.example/x",
+                "https://user:pw@www.ebay.com/x", "https://www.ebay.com:8443/x", "javascript:alert(1)", "not a url"]
+                .map((u) => Boolean(Platform.checkUrl(u))),
+            externalNull: Platform.externalLink("https://evil.example/"),
+            intent: Platform.intent("https://www.ebay.com/sch/i.html?_nkw=a%3Bb%20c"),
+            intentRefused: Platform.intent("http://www.ebay.com/")
+        };
+    });
+    assert.deepEqual(result.tricky, [
+        "https://www.marktplaats.nl/q/Brand%20A%231%3B2%3F3%254%205..6%267%E2%80%AE%20rekenmachine/",
+        "https://www.ebay.com/sch/i.html?_nkw=Brand%20A%231%3B2%3F3%254%205..6%267%E2%80%AE%20calculator"]);
+    assert.deepEqual(result.slashes, [
+        "https://www.marktplaats.nl/q/Brand%20..%20..%20rekenmachine/",
+        "https://www.ebay.com/sch/i.html?_nkw=Brand%20..%20..%20calculator"]);
+    assert.deepEqual(result.dotsOnly, [null, null, "a.."]);
+    assert.equal(result.year, "https://www.google.com/search?q=Brand%20X%26q%3D1%23y%20calculator%20year%20introduced");
+    assert.deepEqual(result.detail, ["https://www.calcuseum.com/SCRAPBOOK/BONUS/12345/1.htm", null, null]);
+    assert.deepEqual(result.checks, [true, false, false, false, false, false, false, false]);
+    assert.equal(result.externalNull, null);
+    assert.equal(result.intent, "intent://www.ebay.com/sch/i.html?_nkw=a%3Bb%20c#Intent;scheme=https;action=android.intent.action.VIEW;" +
+        "category=android.intent.category.BROWSABLE;S.browser_fallback_url=https%3A%2F%2Fwww.ebay.com%2Fsch%2Fi.html%3F_nkw%3Da%253Bb%2520c;end");
+    assert.equal(result.intentRefused, null);
+    // An added calculator with such a name gets links that stay on the marketplace hosts.
+    await page.click("#add-custom");
+    await addCustom(page, { brand: "Facit", model: "C1#13;?x=1&y=../.." }, "wish");
+    await settle(page);
+    await search(page, "facit");
+    const links = await page.$$eval("#list li:first-child .links a", (as) => as.map((a) => new URL(a.href).host));
+    assert.deepEqual(links, ["www.google.com", "www.marktplaats.nl", "www.ebay.com"]);
+    await assertClean(problems);
     await context.close();
 });

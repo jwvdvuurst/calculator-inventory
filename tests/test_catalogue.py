@@ -142,6 +142,26 @@ class StaticTests(unittest.TestCase):
         self.assertIn('a.rel = "noopener noreferrer"', SCRIPT)
         self.assertIn('<meta name="referrer" content="no-referrer">', INDEX)
 
+    # Browser- and OS-specific code lives only in the Platform object (between the markers).
+    PLATFORM_ONLY = (r"userAgent", r"navigator\s*\.\s*platform\b", r"display-mode",
+                     r"navigator\s*\.\s*(?:canShare|share|locks)\b", r"\.persist\s*\(")
+
+    def test_platform_checks_only_in_the_platform_layer(self) -> None:
+        self.assertEqual(SCRIPT.count("// PLATFORM-BEGIN"), 1)
+        self.assertEqual(SCRIPT.count("// PLATFORM-END"), 1)
+        begin, end = SCRIPT.index("// PLATFORM-BEGIN"), SCRIPT.index("// PLATFORM-END")
+        self.assertLess(begin, end)
+        outside = SCRIPT[:begin] + SCRIPT[end:]
+        for pattern in self.PLATFORM_ONLY:
+            self.assertNotRegex(outside, pattern)
+        self.assertRegex(SCRIPT[begin:end], r"navigator\.userAgent", "the recorded exception is inside the markers")
+
+    def test_no_localstorage_clear(self) -> None:
+        # Other apps on the same origin share localStorage: the app removes only its own keys.
+        self.assertNotRegex(SCRIPT, r"(?:localStorage|\bstore)\s*(?:\?\.|\.)\s*clear\b")
+        self.assertNotRegex(SCRIPT, r"(?:localStorage|\bstore)\s*\[\s*['\"`]clear['\"`]\s*\]")
+        self.assertNotRegex(SCRIPT, r"Storage\s*\.\s*prototype\s*\.\s*clear")
+
     def test_line_endings_are_lf(self) -> None:
         for name in ("index.html", "sw.js", "manifest.webmanifest"):
             self.assertNotIn(b"\r\n", (ROOT / name).read_bytes(), name)

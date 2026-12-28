@@ -3,3 +3,5 @@ data/source/
 tests/node_modules/
 __pycache__/
 *.pyc
+data/source.candidate/
+data/source-manifest.candidate.json

@@ -4,6 +4,26 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-28: catalogue refresh with owner approval, refresh report and renamed identifiers
+
+Follows the ai-hub skill `pinned-catalogue-sourcing` (ai-hub `082d495`): items 10 to 12 of the review.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Data, static and generator tests | 33/33 (9 new) | pass |
+| Fetch writes only the candidate | With a fake downloader and temporary paths: 4 pages and the candidate manifest are written; the pinned manifest and pages are byte-identical afterwards; a page that is not a listing stops the fetch | pass |
+| Promote needs the approval for this candidate | Without a code and with a wrong code: the differences are shown and nothing changes; a candidate page changed after the code was given is refused; the right code replaces the pages (a removed page goes), writes the candidate manifest and removes the candidate | pass |
+| Refresh report and alias rules | Added, removed and renamed are reported; a removal without alias or approval stops the generator; rejected: an old identifier still in the catalogue, a missing target, a chain, a merge without approval, an earlier alias changed or dropped, `u-` and malformed identifiers | pass |
+| Reproducible output | The generator runs twice in a copy of the repository; `index.html`, `sw.js`, `data/catalogue.json` and `data/catalogue-report.json` are byte-identical between the runs and with the committed files | pass |
+| Browser tests | 76/76 (3 new: stored data moves on load and the old record is copied before the first save; an old backup imports under the new identifiers; no aliases means no change) | pass |
+| New tests fail on broken versions | No alias step when reading, no alias step on import, no pre-rename copy, a wish beating an owned mark, and a promote that accepts any code: each fails its test | pass |
+| Rename notice on every load | Found by the new test: leftover conflicts showed the notice at every start. Now shown only when something moved | pass |
+| Catalogue unchanged | The alias map is empty, so the catalogue version stays `2026-12-24.02c07cd` | pass |
+| Live download from calcuseum | Not run; the tests use a fake downloader | not-run |
+| Independent or adversarial review of this change | not done | not-run |
+
+Not verified: a real catalogue refresh with renamed identifiers (none exist yet), and the rename banner and copy on the phone. Open items are in [TODO.md](../TODO.md).
+
 ## Change of 2026-12-28: platform layer and checked external links
 
 Follows the updated ai-hub skill `mobile-single-file-web-app` (architecture: thin platform layer; security: external links; ai-hub `082d495`).

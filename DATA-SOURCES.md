@@ -20,6 +20,22 @@ The calcuseum pages state no licence or terms of use. The listing is a collector
 
 This project credits calcuseum in the app (Manage → Good to know) and here.
 
+### Updating the catalogue
+
+The pinned pages are the input of the catalogue, so a new download never replaces them directly:
+
+1. `scripts/fetch-calcuseum.py` downloads to `data/source.candidate/` and `data/source-manifest.candidate.json` (both ignored by git). It checks each page's size and that it is a CALCUSEUM listing.
+2. `scripts/promote-sources.py` shows the differences with the pinned manifest: the retrieval date, and for each page unchanged, changed, added or removed. The owner decides whether to promote. The approval code is derived from the candidate manifest, so an approval promotes only the candidate it was given for. The code goes in the commit message.
+3. `scripts/generate-catalogue.py` rebuilds the catalogue and adds a `refresh` section to `data/catalogue-report.json`: the previous catalogue version, and the identifiers added, removed and renamed.
+
+[data/aliases.json](data/aliases.json) holds the decisions about identifiers that disappear:
+
+- `aliases`: `"old identifier": "new identifier"` for a model whose identifier changed. The generator checks that the old identifier is no longer in the catalogue, that the new one is, and that there are no chains. Aliases are never changed or removed once published, because old backups may still use them. The app moves the user's data along them.
+- `approvedMerges`: old identifiers whose alias points at a model that already existed (two entries merged into one). This needs the owner's decision, because the user's data of both lands on one model.
+- `approvedRemovals`: identifiers that disappear without a replacement. Users keep their marks; the app shows them as not in the catalogue.
+
+The generator stops on an identifier that disappears without one of these. Two runs on the same input give byte-identical output; a test checks this.
+
 ## Hand-added entries
 
 [data/manual-entries.json](data/manual-entries.json) holds models that calcuseum does not list, because calcuseum covers electronic calculators:

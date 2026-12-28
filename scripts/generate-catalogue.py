@@ -2,12 +2,17 @@
 
     python -I scripts/generate-catalogue.py
 
-Inputs:  data/source/*.htm (downloaded by fetch-calcuseum.py, checked against
+Inputs:  data/source/*.htm (promoted by promote-sources.py, checked against
          data/source-manifest.json), data/manual-entries.json and data/collector-entries.json
-         (written by import-collector-list.py).
-Outputs: data/catalogue.json, data/catalogue-report.json, the catalogue inside
-         index.html, fresh Content Security Policy hashes in index.html, and a new
-         cache version in sw.js.
+         (written by import-collector-list.py), data/aliases.json (identifier renames and the
+         owner's approvals for removals and merges), and the previous data/catalogue.json.
+Outputs: data/catalogue.json (with the alias map), data/catalogue-report.json (with the refresh
+         section: identifiers added, removed and renamed against the previous catalogue), the
+         catalogue inside index.html, fresh Content Security Policy hashes in index.html, and a
+         new cache version in sw.js.
+
+The output depends only on these inputs, never on the date, the machine or directory order: running
+it twice gives byte-identical files (a test checks this).
 
 Run it after ANY change to the inline script or style in index.html, to manifest.webmanifest
 or to the icons: otherwise the CSP blocks the changed code, or installed apps keep the old version.
@@ -28,6 +33,7 @@ MANIFEST = ROOT / "data" / "source-manifest.json"
 MANUAL = ROOT / "data" / "manual-entries.json"
 COLLECTOR = ROOT / "data" / "collector-entries.json"
 CATALOGUE = ROOT / "data" / "catalogue.json"
+ALIASES = ROOT / "data" / "aliases.json"
 REPORT = ROOT / "data" / "catalogue-report.json"
 INDEX = ROOT / "index.html"
 SERVICE_WORKER = ROOT / "sw.js"
@@ -190,6 +196,53 @@ def validate(records: list[dict], max_year: int) -> dict:
     return counts
 
 
+def load_aliases(path: Path) -> dict:
+    """data/aliases.json: {"aliases": {old: new}, "approvedMerges": [old], "approvedRemovals": [id]}."""
+    config = json.loads(path.read_text(encoding="utf-8"))
+    aliases = config.get("aliases", {})
+    merges = config.get("approvedMerges", [])
+    removals = config.get("approvedRemovals", [])
+    if not isinstance(aliases, dict) or not isinstance(merges, list) or not isinstance(removals, list):
+        raise SystemExit(f"{path.name}: aliases must be an object, approvedMerges and approvedRemovals lists")
+    for value in list(aliases) + list(aliases.values()) + merges + removals:
+        if not isinstance(value, str) or not ID_PATTERN.fullmatch(value) or len(value) > 40:
+            raise SystemExit(f"{path.name}: invalid identifier {value!r}")
+    return {"aliases": dict(sorted(aliases.items())), "approvedMerges": set(merges), "approvedRemovals": set(removals)}
+
+
+def validate_aliases(aliases: dict, new_ids: set, previous_ids: set, previous_aliases: dict, approved_merges: set) -> None:
+    """Rename rules: the app moves user data along these entries, so a wrong one would move it to the wrong item."""
+    for old, target in previous_aliases.items():
+        if aliases.get(old) != target:
+            raise SystemExit(f"Alias {old} -> {target} was published before: keep it unchanged, so old backups still map.")
+    for old, new in aliases.items():
+        if old in new_ids:
+            raise SystemExit(f"Alias {old} -> {new}: {old} is still in the catalogue.")
+        if new not in new_ids:
+            raise SystemExit(f"Alias {old} -> {new}: {new} is not in the catalogue.")
+        if new in aliases:
+            raise SystemExit(f"Alias {old} -> {new} -> {aliases[new]} is a chain: point {old} at the final identifier.")
+        if old not in previous_aliases and new in previous_ids and old not in approved_merges:
+            raise SystemExit(f"Alias {old} -> {new}: {new} was already in the previous catalogue, so this merges two items. "
+                             f"That needs the owner's decision: add {old} to approvedMerges in data/aliases.json.")
+
+
+def refresh_report(previous: dict, new_ids: set, aliases: dict, approved_removals: set) -> dict:
+    """Identifiers added, removed and renamed against the previous catalogue. Removals need an alias or the owner's approval."""
+    previous_ids = {c["id"] for c in previous["calculators"]}
+    previous_aliases = previous.get("aliases", {})
+    removed = sorted(previous_ids - new_ids)
+    unapproved = [rid for rid in removed if rid not in aliases and rid not in approved_removals]
+    if unapproved:
+        raise SystemExit(f"{len(unapproved)} identifier(s) leave the catalogue without an alias: {', '.join(unapproved[:20])}"
+                         f"{' …' if len(unapproved) > 20 else ''}. Add an alias for a renamed item, or, with the owner's approval, "
+                         "list them under approvedRemovals in data/aliases.json (users keep their marks, shown as not in the catalogue).")
+    return {"previousVersion": previous["catalogueVersion"],
+            "added": sorted(new_ids - previous_ids),
+            "removed": removed,
+            "renamed": {old: new for old, new in aliases.items() if old not in previous_aliases}}
+
+
 def csp_hash(text: str) -> str:
     return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode() + "'"
 
@@ -251,17 +304,33 @@ def main() -> int:
     max_year = int(manifest["retrieved"][:4]) + 1
     records, report = build(paths, max_year)
     counts = validate(records, max_year)
+    config = load_aliases(ALIASES)
+    aliases = config["aliases"]
+    previous = json.loads(CATALOGUE.read_text(encoding="utf-8")) if CATALOGUE.exists() else None
+    previous_report = json.loads(REPORT.read_text(encoding="utf-8")) if REPORT.exists() else {}
+    new_ids = {record["id"] for record in records}
+    validate_aliases(aliases, new_ids, {c["id"] for c in previous["calculators"]} if previous else set(),
+                     previous.get("aliases", {}) if previous else {}, config["approvedMerges"])
     body = json.dumps(records, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    if aliases:  # the alias map is part of what the app receives, so it is part of the version
+        body += json.dumps(aliases, separators=(",", ":"), sort_keys=True)
     version = manifest["retrieved"] + "." + hashlib.sha256(body.encode("utf-8")).hexdigest()[:7]
+    if previous is None:
+        refresh = None
+    elif previous["catalogueVersion"] == version:
+        refresh = previous_report.get("refresh")  # the same catalogue again: keep the report of its refresh
+    else:
+        refresh = refresh_report(previous, new_ids, aliases, config["approvedRemovals"])
     catalogue = {
         "catalogueVersion": version,
         "source": {"name": manifest["source"], "retrieved": manifest["retrieved"],
                    "files": [{"url": f["url"], "sha256": f["sha256"]} for f in manifest["files"]]},
+        "aliases": aliases,
         "calculators": records,
     }
     CATALOGUE.write_text(json.dumps(catalogue, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     report.update({"catalogueVersion": version, "brands": dict(sorted(counts.items())),
-                   "yearRejected": sorted(report["yearRejected"])})
+                   "yearRejected": sorted(report["yearRejected"]), "refresh": refresh})
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     html = embed(catalogue)
     sw_version = stamp_version(html)

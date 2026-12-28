@@ -9,7 +9,11 @@ import hashlib
 import importlib.util
 import json
 import re
+import shutil
 import struct
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -23,11 +27,19 @@ STYLE = re.search(r"<style>(.*?)</style>", INDEX, re.DOTALL).group(1)
 MARKUP = re.sub(r"<script\b.*?</script>|<style>.*?</style>", "", INDEX, flags=re.DOTALL)
 
 
-def load_generator():
-    spec = importlib.util.spec_from_file_location("generate_catalogue", ROOT / "scripts" / "generate-catalogue.py")
+def load_script(name: str):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ROOT / "scripts" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def load_generator():
+    return load_script("generate-catalogue")
+
+
+def digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def csp_hash(text: str) -> str:
@@ -220,6 +232,163 @@ class GeneratorTests(unittest.TestCase):
                  "19800": None, "2063": None, "": None, "<=-1986": 1986}
         for text, year in cases.items():
             self.assertEqual(self.gen.parse_year(text, 2027)[0], year, text)
+
+
+class SourcePinningTests(unittest.TestCase):
+    """Fetching makes a candidate; only an approved promote changes the pinned sources."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.fetch = load_script("fetch-calcuseum")
+        self.promote = load_script("promote-sources")
+
+    def fake_get(self, url: str) -> bytes:
+        return b"<html><title>CALCUSEUM listing</title>" + url.encode() + b"</html>"
+
+    def test_fetch_writes_only_the_candidate(self) -> None:
+        pinned = [ROOT / "data" / "source-manifest.json"] + sorted((ROOT / "data" / "source").glob("*.htm"))
+        before = {str(p): digest(p) for p in pinned}
+        # Run with the module's own candidate paths pointed at a temporary folder, as a real run would use them.
+        self.fetch.CANDIDATE_DIR = self.tmp / "source.candidate"
+        self.fetch.CANDIDATE_MANIFEST = self.tmp / "source-manifest.candidate.json"
+        manifest = self.fetch.fetch_candidate(get=self.fake_get, today=__import__("datetime").date(2027, 3, 1), pause=0)
+        self.assertEqual(manifest["retrieved"], "2027-03-01")
+        self.assertEqual(len(list(self.fetch.CANDIDATE_DIR.glob("*.htm"))), 4)
+        self.assertEqual(json.loads(self.fetch.CANDIDATE_MANIFEST.read_text(encoding="utf-8")), manifest)
+        self.assertEqual({str(p): digest(p) for p in pinned}, before, "the pinned manifest and pages are unchanged")
+        source = (ROOT / "scripts" / "fetch-calcuseum.py").read_text(encoding="utf-8")
+        self.assertNotIn('"source-manifest.json"', source)
+        self.assertNotRegex(source, r'"data"\s*/\s*"source"\s*$', "the fetch script has no path to the pinned pages")
+
+    def test_fetch_refuses_a_page_that_is_not_a_listing(self) -> None:
+        with self.assertRaises(SystemExit):
+            self.fetch.fetch_candidate(get=lambda url: b"<html>something else</html>", candidate_dir=self.tmp / "c",
+                                       candidate_manifest=self.tmp / "c.json", pause=0)
+
+    def promote_paths(self) -> dict:
+        source, candidate = self.tmp / "source", self.tmp / "source.candidate"
+        source.mkdir()
+        (source / "A.htm").write_bytes(b"old A")
+        (source / "B.htm").write_bytes(b"old B")
+        pinned = {"source": "x", "retrieved": "2026-12-24", "files": [
+            {"file": "A.htm", "url": "u", "bytes": 5, "sha256": hashlib.sha256(b"old A").hexdigest()},
+            {"file": "B.htm", "url": "u", "bytes": 5, "sha256": hashlib.sha256(b"old B").hexdigest()}]}
+        (self.tmp / "manifest.json").write_text(json.dumps(pinned), encoding="utf-8")
+        candidate.mkdir()
+        (candidate / "A.htm").write_bytes(b"new A")
+        (candidate / "C.htm").write_bytes(b"new C")
+        cand = {"source": "x", "retrieved": "2027-03-01", "files": [
+            {"file": "A.htm", "url": "u", "bytes": 5, "sha256": hashlib.sha256(b"new A").hexdigest()},
+            {"file": "C.htm", "url": "u", "bytes": 5, "sha256": hashlib.sha256(b"new C").hexdigest()}]}
+        (self.tmp / "candidate.json").write_text(json.dumps(cand), encoding="utf-8")
+        return {"source_dir": source, "manifest": self.tmp / "manifest.json", "candidate_dir": candidate,
+                "candidate_manifest": self.tmp / "candidate.json"}
+
+    def snapshot(self, paths: dict) -> dict:
+        return {str(p): digest(p) for p in [paths["manifest"]] + sorted(paths["source_dir"].glob("*"))}
+
+    def test_promote_shows_the_differences_and_changes_nothing_without_the_matching_approval(self) -> None:
+        paths = self.promote_paths()
+        before = self.snapshot(paths)
+        lines = "\n".join(self.promote.differences(json.loads(paths["manifest"].read_text()), json.loads(paths["candidate_manifest"].read_text())))
+        self.assertIn("2026-12-24 -> 2027-03-01", lines)
+        self.assertRegex(lines, r"changed  A\.htm")
+        self.assertRegex(lines, r"removed  B\.htm")
+        self.assertRegex(lines, r"added    C\.htm")
+        for approval in (None, "000000000000"):
+            self.assertEqual(self.promote.promote(approval, **paths), 2)
+            self.assertEqual(self.snapshot(paths), before)
+        # A changed candidate page is refused even with the right code.
+        code = self.promote.approval_code(paths["candidate_manifest"])
+        (paths["candidate_dir"] / "A.htm").write_bytes(b"tampered")
+        with self.assertRaises(SystemExit):
+            self.promote.promote(code, **paths)
+        self.assertEqual(self.snapshot(paths), before)
+
+    def test_promote_with_the_approval_of_this_candidate(self) -> None:
+        paths = self.promote_paths()
+        candidate_bytes = paths["candidate_manifest"].read_bytes()
+        code = self.promote.approval_code(paths["candidate_manifest"])
+        self.assertEqual(self.promote.promote(code, **paths), 0)
+        self.assertEqual(paths["manifest"].read_bytes(), candidate_bytes)
+        self.assertEqual(sorted(p.name for p in paths["source_dir"].iterdir()), ["A.htm", "C.htm"])
+        self.assertEqual((paths["source_dir"] / "A.htm").read_bytes(), b"new A")
+        self.assertFalse(paths["candidate_manifest"].exists())
+        self.assertFalse(paths["candidate_dir"].exists())
+
+
+class RefreshTests(unittest.TestCase):
+    """Identifiers added, removed and renamed in a refresh; the alias map the app moves user data along."""
+
+    def setUp(self) -> None:
+        self.gen = load_generator()
+        self.previous = {"catalogueVersion": "2026-12-24.aaaaaaa", "aliases": {"m-older": "12345"},
+                         "calculators": [{"id": i} for i in ("12345", "23456", "m-casio-x", "m-gone")]}
+
+    def test_refresh_report_lists_added_removed_and_renamed(self) -> None:
+        new_ids = {"12345", "23456", "34567", "45678"}
+        aliases = {"m-older": "12345", "m-casio-x": "34567"}
+        report = self.gen.refresh_report(self.previous, new_ids, aliases, {"m-gone"})
+        self.assertEqual(report, {"previousVersion": "2026-12-24.aaaaaaa", "added": ["34567", "45678"],
+                                  "removed": ["m-casio-x", "m-gone"], "renamed": {"m-casio-x": "34567"}})
+
+    def test_removal_without_alias_or_approval_stops_the_generator(self) -> None:
+        with self.assertRaises(SystemExit) as caught:
+            self.gen.refresh_report(self.previous, {"12345", "23456", "m-casio-x"}, {"m-older": "12345"}, set())
+        self.assertIn("m-gone", str(caught.exception))
+
+    def test_alias_rules(self) -> None:
+        new_ids = {"12345", "23456", "34567"}
+        previous_ids = {"12345", "23456", "m-casio-x"}
+        previous_aliases = {"m-older": "12345"}
+        ok = {"m-older": "12345", "m-casio-x": "34567"}
+        self.gen.validate_aliases(ok, new_ids, previous_ids, previous_aliases, set())
+        bad = {
+            "still in the catalogue": {"m-older": "12345", "23456": "34567"},
+            "target missing": {"m-older": "12345", "m-casio-x": "99999"},
+            "chain": {"m-older": "12345", "m-casio-x": "m-older"},
+            "merge without approval": {"m-older": "12345", "m-casio-x": "23456"},
+            "earlier alias dropped": {"m-casio-x": "34567"},
+            "earlier alias changed": {"m-older": "23456", "m-casio-x": "34567"},
+        }
+        for name, aliases in bad.items():
+            with self.assertRaises(SystemExit, msg=name):
+                self.gen.validate_aliases(aliases, new_ids, previous_ids, previous_aliases, set())
+        # A merge the owner approved is accepted.
+        self.gen.validate_aliases({"m-older": "12345", "m-casio-x": "23456"}, new_ids, previous_ids, previous_aliases, {"m-casio-x"})
+
+    def test_alias_file_is_valid(self) -> None:
+        config = self.gen.load_aliases(ROOT / "data" / "aliases.json")
+        self.gen.validate_aliases(config["aliases"], {c["id"] for c in CALCS}, {c["id"] for c in CALCS},
+                                  CATALOGUE.get("aliases", {}), config["approvedMerges"])
+        self.assertEqual(CATALOGUE["aliases"], config["aliases"])
+        for bad in ({"aliases": {"u-abcdef": "12345"}}, {"aliases": {"12345": "not an id"}}, {"aliases": []}):
+            path = Path(tempfile.mkdtemp()) / "aliases.json"
+            self.addCleanup(shutil.rmtree, path.parent)
+            path.write_text(json.dumps(bad), encoding="utf-8")
+            with self.assertRaises(SystemExit, msg=bad):
+                self.gen.load_aliases(path)
+
+
+@unittest.skipUnless((ROOT / "data" / "source").is_dir(), "the pinned source pages are not present (they are not committed)")
+class ReproducibilityTests(unittest.TestCase):
+    def test_generator_output_is_byte_identical_and_matches_the_repository(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        (tmp / "scripts").mkdir()
+        shutil.copyfile(ROOT / "scripts" / "generate-catalogue.py", tmp / "scripts" / "generate-catalogue.py")
+        shutil.copytree(ROOT / "data", tmp / "data", ignore=shutil.ignore_patterns("source.candidate", "*.candidate.json"))
+        for name in DEPLOYED:
+            shutil.copyfile(ROOT / name, tmp / name)
+        outputs = ("index.html", "sw.js", "data/catalogue.json", "data/catalogue-report.json")
+        runs = []
+        for _ in range(2):
+            subprocess.run([sys.executable, "-I", str(tmp / "scripts" / "generate-catalogue.py")], check=True, capture_output=True)
+            runs.append({name: (tmp / name).read_bytes() for name in outputs})
+        self.assertEqual(runs[0], runs[1], "a second run changed bytes")
+        for name in outputs:
+            self.assertEqual(runs[0][name], (ROOT / name).read_bytes(), f"{name} differs from a fresh run: run the generator")
 
 
 if __name__ == "__main__":

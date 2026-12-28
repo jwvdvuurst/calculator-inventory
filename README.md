@@ -31,8 +31,8 @@ index.html               the application, with the catalogue embedded
 sw.js                    service worker: offline start and updates
 manifest.webmanifest     app name, icons, standalone display
 icon-192.png, icon-512.png
-data/                    generated catalogue and report, source manifest, hand-added entries
-scripts/                 fetch, collector-list import, catalogue and icon generators (Python standard library)
+data/                    generated catalogue and report, source manifest, alias map, hand-added entries
+scripts/                 fetch, promote, collector-list import, catalogue and icon generators (Python standard library)
 tests/                   data and static tests (Python), browser tests (Node + Playwright)
 docs/                    architecture, validation, Android installation guide
 DATA-SOURCES.md          provenance and terms of the catalogue data
@@ -54,11 +54,12 @@ Host the five files on any static HTTPS host and keep the address the same, beca
 
 ## Update the catalogue
 
-1. Run `python -I scripts/fetch-calcuseum.py`. It downloads four listing pages and updates `data/source-manifest.json`.
-2. Review the change in `data/source-manifest.json`, then run `python -I scripts/generate-catalogue.py`. It rebuilds `data/catalogue.json`, embeds it in `index.html`, recomputes the Content Security Policy hashes and gives `sw.js` a new version.
-3. Run the tests below.
+1. Run `python -I scripts/fetch-calcuseum.py`. It downloads the four listing pages into a candidate folder (`data/source.candidate/` and `data/source-manifest.candidate.json`). The pinned pages are not changed.
+2. Run `python -I scripts/promote-sources.py`. It shows what changed against the pinned manifest and prints an approval code for this candidate. Only the owner decides to promote: `python -I scripts/promote-sources.py --approve CODE`. Record the code in the commit message.
+3. Run `python -I scripts/generate-catalogue.py`. It rebuilds `data/catalogue.json`, embeds it in `index.html`, recomputes the Content Security Policy hashes and gives `sw.js` a new version. It stops when an identifier has disappeared and has neither an alias nor an approval in [data/aliases.json](data/aliases.json).
+4. Review `refresh` in `data/catalogue-report.json` (identifiers added, removed and renamed), then run the tests below.
 
-Existing collections are kept. A model that disappears from the catalogue stays stored, but it is not counted.
+Existing collections are kept. When calcuseum renames a model's identifier, add `"old": "new"` to `aliases` in `data/aliases.json`. The app then moves the user's marks, corrections and details to the new identifier, after saving a copy of the old record. A model that disappears without an alias (listed under `approvedRemovals`) stays stored, but it is not counted. See [DATA-SOURCES.md](DATA-SOURCES.md#updating-the-catalogue).
 
 Run `generate-catalogue.py` after **any** change to the inline script or style, the manifest or the icons. Otherwise the CSP blocks the changed code, or installed apps keep the old version. The tests check this.
 

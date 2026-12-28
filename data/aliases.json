@@ -1,0 +1,6 @@
+{
+  "about": "Owner-maintained. aliases: identifiers that were renamed in a catalogue refresh (old -> new); the app moves users' marks, corrections and details along them, also in old backups. Keep every entry, never change one, and never chain them. approvedMerges: old identifiers whose alias points at an item that already existed (two items merged; the owner's decision). approvedRemovals: identifiers that may leave the catalogue without an alias (the owner's decision; users keep their marks, shown as not in the catalogue).",
+  "aliases": {},
+  "approvedMerges": [],
+  "approvedRemovals": []
+}

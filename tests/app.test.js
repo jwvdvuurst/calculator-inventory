@@ -1889,3 +1889,89 @@ test("external links come from fixed templates: names with # ; ? % / .. & and bi
     await assertClean(problems);
     await context.close();
 });
+
+// ---------------------------------------------------------------------------
+// Renamed catalogue identifiers (the catalogue's alias map)
+// ---------------------------------------------------------------------------
+
+/** Serve index.html with this alias map in its catalogue (the catalogue JSON is data, not covered by the CSP hashes). */
+function withAliases(aliases) {
+    const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+    assert.equal(html.split('"aliases":{}').length, 2, "the catalogue has one empty alias map");
+    const served = html.replace('"aliases":{}', '"aliases":' + JSON.stringify(aliases));
+    overrides.set("/", served); overrides.set("/index.html", served);
+    return html.match(/"catalogueVersion":"([^"]+)"/)[1].replace(/[^0-9a-z.-]/gi, "").toLowerCase().slice(0, 40);
+}
+const ALIASES = {
+    "m-old-1": "m-curta-1", "m-old-2": "m-curta-2",
+    // Ignored: the old id is still in the catalogue; the target is missing; a chain (its target is not in the catalogue); an added-calculator id.
+    "08944": "m-curta-1", "m-old-3": "m-no-such-calculator", "m-old-4": "m-old-1", "u-abc123": "m-curta-1"
+};
+
+test("renamed identifiers: marks, corrections and details move on load; the old record is kept before the first save", async () => {
+    const version = withAliases(ALIASES);
+    try {
+        const original = JSON.stringify({ schemaVersion: 4, items: { "m-old-1": "owned", "m-old-2": "wish", "m-curta-2": "owned", "08944": "wish",
+            "m-old-3": "owned", "m-old-4": "wish" }, custom: {}, corrections: { "m-old-2": { y: 1950 } },
+            details: { "m-old-1": { t: "moved" }, "m-old-2": { t: "old note" }, "m-curta-2": { t: "new note" } } });
+        const { context, page, problems } = await open({ init: seeded(original) });
+        const today = new Date().toISOString().slice(0, 10);
+        assert.equal(await raw(page), original, "not rewritten just by opening");
+        const banner = await page.textContent('[data-banner="aliases"]');
+        assert.match(banner, /renamed 2 calculator\(s\) in your collection/);
+        assert.match(banner, /For 1 of them \(m-old-2\).*the new ones are used.*kept under the old identifier/);
+        const state = await page.evaluate(() => { const c = window.CALCINV.state().collection;
+            return { items: Object.fromEntries(c.items), details: Object.fromEntries(c.details), corrections: Object.fromEntries(c.corrections) }; });
+        assert.deepEqual(state.items, { "m-curta-1": "owned", "m-curta-2": "owned", "08944": "wish", "m-old-3": "owned", "m-old-4": "wish" },
+            "owned beats wish; invalid aliases change nothing");
+        assert.deepEqual(state.details, { "m-curta-1": { t: "moved" }, "m-old-2": { t: "old note" }, "m-curta-2": { t: "new note" } });
+        assert.deepEqual(state.corrections, { "m-curta-2": { y: 1950 } });
+        await search(page, "curta");
+        await button(page, "m-curta-2", "wish").click();
+        await settle(page);
+        const saved = JSON.parse(await raw(page));
+        assert.deepEqual(saved.items, { "m-curta-1": "owned", "m-curta-2": "wish", "08944": "wish", "m-old-3": "owned", "m-old-4": "wish" });
+        assert.deepEqual(saved.details, state.details);
+        assert.equal(await raw(page, KEY + ".pre-alias-" + version), original, "the record before the rename is kept");
+        assert.equal(await raw(page, KEY + ".pre-alias-" + version + ".saves"), "1:" + today);
+        assert.match(await page.textContent("#recovery-pick"), /Before calculators were renamed in catalogue/);
+        // Reopened: nothing left to move, so no banner and no second copy.
+        await page.reload();
+        await page.waitForSelector("#list li");
+        assert.equal(await page.locator('[data-banner="aliases"]').count(), 0);
+        assert.deepEqual(await KEYS(page, ".pre-"), [KEY + ".pre-alias-" + version, KEY + ".pre-alias-" + version + ".saves"]);
+        await assertClean(problems);
+        await context.close();
+    } finally { overrides.clear(); }
+});
+
+test("renamed identifiers: an old backup is imported under the new identifiers, and the summary says so", async () => {
+    withAliases(ALIASES);
+    try {
+        const { context, page, problems } = await open();
+        await importText(page, JSON.stringify({ app: "calculator-inventory", schemaVersion: 4, items: { "m-old-1": "owned", "m-old-2": "wish" },
+            details: { "m-old-1": { t: "a note" } } }));
+        await page.waitForSelector("#import-review:not([hidden])");
+        assert.match(await page.textContent("#import-summary"), /older than this catalogue: This catalogue update renamed 2 calculator\(s\) in the file.*imported under the new identifiers/);
+        await page.click("#import-replace");
+        await settle(page);
+        const saved = JSON.parse(await raw(page));
+        assert.deepEqual(saved.items, { "m-curta-1": "owned", "m-curta-2": "wish" });
+        assert.deepEqual(saved.details, { "m-curta-1": { t: "a note" } });
+        await assertClean(problems);
+        await context.close();
+    } finally { overrides.clear(); }
+});
+
+test("without renamed identifiers stored data is used as it is, with no banner and no copy", async () => {
+    const original = JSON.stringify({ schemaVersion: 4, items: { "m-old-1": "owned" }, custom: {}, corrections: {}, details: {} });
+    const { context, page, problems } = await open({ init: seeded(original) });
+    assert.equal(await page.locator('[data-banner="aliases"]').count(), 0);
+    await search(page, "curta");
+    await button(page, "m-curta-1", "wish").click();
+    await settle(page);
+    assert.deepEqual(JSON.parse(await raw(page)).items, { "m-old-1": "owned", "m-curta-1": "wish" });
+    assert.deepEqual(await KEYS(page, ".pre-"), []);
+    await assertClean(problems);
+    await context.close();
+});

@@ -4,6 +4,22 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-28: merge dialog, unconfirmed downloads, reload every copy after an update
+
+Follows the updated ai-hub skill `mobile-single-file-web-app` (import, export and offline-variant references, ai-hub `082d495`).
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Data, static and generator tests | 22/22 | pass |
+| Browser tests | 72/72 (70 earlier tests, two with updated assertions: the backup status after a download and the update message; plus 2 new) | pass |
+| New and updated tests fail on the previous commit (`7afdb53`) | 4/4 fail there | pass |
+| Independent or adversarial review of this change | not done. The merge rules, the stored collection format and the service worker are unchanged; the change adds the `calcinv.lastdownload.v1` key and changes texts and focus | not-run |
+| The import dialog, the share sheet and the update message on the owner's phone | not reported yet | not-run |
+
+New tests cover: the import summary for an empty collection (Replace recommended and focused) and for a collection with data (entries a merge would add back are counted, Merge focused, the merge confirmation warns, declining changes nothing); a backup through a stubbed share sheet (confirmed; a cancelled sheet records nothing), a later download (unconfirmed, with its own message and status), the reminder after an 8-day-old download and none after an 8-day-old share, and a share newer than a download counting as confirmed.
+
+Not verified: what Chrome on the phone does with the share sheet result (whether choosing a target and then backing out still resolves the share), and whether the download lands in Downloads.
+
 ## Change of 2026-12-28: size limit, every backup imports again, storage emptied by another page, pre-update copy, copy cap
 
 Brings persistence in line with the updated ai-hub skill `mobile-single-file-web-app` (persistence and testing references, ai-hub `082d495`).

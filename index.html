@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5rqogiTLi3apPU3Bsqf0ibAMkEEp7Pw9/G9MCfS1hZc='; style-src 'sha256-GMk2qMVCfmQFJmTLz82EIQX9JHbOi5Zjj2KEKDxjpTw='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-89xKY3BFcxIzhFptIAdVtNwEL2tOQvybmqu8xpKG7QI='; style-src 'sha256-GMk2qMVCfmQFJmTLz82EIQX9JHbOi5Zjj2KEKDxjpTw='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="538c47e0312ea637">
+<meta name="app-version" content="894992a3787f09f5">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1015,18 +1015,21 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             }
         },
 
+        // A backup handed to the share sheet (a share target was chosen) is likely saved; a download cannot
+        // be confirmed, so it is kept under its own key and gets a sooner, gentler reminder.
         BACKUP_KEY: "calcinv.lastbackup.v1",
-        /** When this device last made a backup (a Date), or null. */
-        lastBackup() {
+        DOWNLOAD_KEY: "calcinv.lastdownload.v1",
+        /** When this device last made a backup through the share sheet (or, unconfirmed, a download): a Date, or null. */
+        lastBackup(unconfirmed) {
             if (!Storage.available) { return null; }
             let raw = null;
-            try { raw = Storage.store.getItem(Storage.BACKUP_KEY); } catch (error) { return null; }
+            try { raw = Storage.store.getItem(unconfirmed ? Storage.DOWNLOAD_KEY : Storage.BACKUP_KEY); } catch (error) { return null; }
             const time = typeof raw === "string" && raw.length < 40 ? Date.parse(raw) : NaN;
             return Number.isNaN(time) ? null : new Date(time);
         },
-        setLastBackup(date) {
+        setLastBackup(date, unconfirmed) {
             if (!Storage.available) { return; }
-            try { Storage.store.setItem(Storage.BACKUP_KEY, date.toISOString()); } catch (error) { /* shown as no backup */ }
+            try { Storage.store.setItem(unconfirmed ? Storage.DOWNLOAD_KEY : Storage.BACKUP_KEY, date.toISOString()); } catch (error) { /* shown as no backup */ }
         },
 
         requestPersistence() {
@@ -2074,8 +2077,11 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         try {
             const how = forceDownload ? (Transfer.download(text, name, "application/json"), "downloaded") : await Transfer.exportFile(text, name);
             if (how !== "cancelled") {
-                Storage.setLastBackup(new Date());
-                View.banner("export", "Backup made: " + name, false);
+                const downloaded = how !== "shared";
+                Storage.setLastBackup(new Date(), downloaded);
+                View.banner("export", downloaded
+                    ? "Backup downloaded: " + name + ". The app cannot check that it was saved: look for it in Downloads or Files."
+                    : "Backup made: " + name, false);
                 View.banner("backup", null);
                 backupStatus();
             }
@@ -2084,24 +2090,29 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         }
     }
 
-    const BACKUP_DAYS = 30;
-    /** Days since the last backup on this device (null: never), and whether a reminder is due. */
+    const BACKUP_DAYS = 30;          // after a backup through the share sheet
+    const DOWNLOAD_DAYS = 7;         // after a download, which cannot be confirmed
+    /** Days since the last backup on this device (null: never), whether it was only a download, and whether a reminder is due. */
     function backupState(now) {
-        const last = Storage.lastBackup();
+        const shared = Storage.lastBackup(false);
+        const downloaded = Storage.lastBackup(true);
+        const unconfirmed = Boolean(downloaded && (!shared || downloaded > shared));
+        const last = unconfirmed ? downloaded : shared;
         const s = Collection.stats(State.collection, State.catalogue);
         const hasData = State.collection.items.size + State.collection.custom.size + State.collection.corrections.size + State.collection.details.size > 0;
         const changed = State.collection.updatedAt ? Date.parse(State.collection.updatedAt) : NaN;
         const days = last ? Math.floor((now.getTime() - last.getTime()) / 86400000) : null;
         // Due when there is data, and there was never a backup, or it is old and the collection changed since.
-        const due = Storage.available && hasData && (last === null || (days >= BACKUP_DAYS && !(changed <= last.getTime())));
-        return { last: last, days: days, due: due, owned: s.owned };
+        const due = Storage.available && hasData && (last === null || (days >= (unconfirmed ? DOWNLOAD_DAYS : BACKUP_DAYS) && !(changed <= last.getTime())));
+        return { last: last, days: days, due: due, owned: s.owned, unconfirmed: unconfirmed };
     }
 
     function backupStatus() {
         const state = backupState(new Date());
         $("backup-status").textContent = state.last
             ? "Last backup on this device: " + state.last.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) +
-              (state.days === 0 ? " (today)." : state.days === 1 ? " (yesterday)." : " (" + NUMBER.format(state.days) + " days ago).")
+              (state.days === 0 ? " (today)" : state.days === 1 ? " (yesterday)" : " (" + NUMBER.format(state.days) + " days ago)") +
+              (state.unconfirmed ? ", downloaded. The app cannot check that the file was saved; sharing a backup to Drive or Files is safer." : ".")
             : "No backup made on this device yet.";
         return state;
     }
@@ -2109,7 +2120,10 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
     function backupReminder() {
         const state = backupStatus();
         if (!state.due || State.lock) { return; }
-        View.banner("backup", state.last
+        View.banner("backup", state.last && state.unconfirmed
+            ? "Your collection has changed since your last backup, a download " + NUMBER.format(state.days) + " days ago that the app cannot check. " +
+              "Export a backup, preferably to Drive or Files through the share sheet."
+            : state.last
             ? "Your last backup is " + NUMBER.format(state.days) + " days old and your collection has changed since. Export a backup to keep it safe."
             : "You have not made a backup on this device yet. Chrome can delete website data; export a backup to keep your collection safe.", false,
         [{ label: "Export now", run: function () { exportCollection(false); } },
@@ -2153,7 +2167,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         State.pendingImport = analysis;
         importSummary();
         $("import-review").hidden = false;
-        $("import-merge").focus();
+        // An empty collection here (for example a new device): Replace is the right choice, so it gets the focus.
+        $(isEmpty(State.collection) ? "import-replace" : "import-merge").focus();
     }
 
     function unknownNote(n) {
@@ -2170,12 +2185,21 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 ? ", and " + NUMBER.format(analysis.incoming.custom.size) + " calculator(s) added by hand" : "") +
             (analysis.incoming.corrections.size ? ", and corrections to " + NUMBER.format(analysis.incoming.corrections.size) + " catalogue calculator(s)" : "") +
             (analysis.incoming.details.size ? ", and your details for " + NUMBER.format(analysis.incoming.details.size) + " calculator(s)." : ".");
-        const items = [
-            NUMBER.format(diff.changed) + " calculator(s) are new or different compared with your current collection.",
+        const current = State.collection;
+        const back = Array.from(analysis.incoming.items.keys()).filter(function (id) { return !current.items.has(id); }).length +
+            diff.newCustom + diff.newFixes + diff.newDetails;
+        const items = isEmpty(current)
+            ? ["Your collection here is empty, so choose Replace. That is the right choice for moving to a new device."]
+            : [];
+        items.push(NUMBER.format(diff.changed) + " calculator(s) are new or different compared with your current collection.");
+        if (!isEmpty(current) && back) {
+            items.push(NUMBER.format(back) + " entr" + (back === 1 ? "y" : "ies") + " in the file (marks, added calculators, corrections or details) " +
+                (back === 1 ? "is" : "are") + " not in your collection now. A merge adds them back, including anything you removed on purpose since this backup; only Replace undoes removals.");
+        }
+        items.push(
             "Merge: you keep everything you have now (owned beats wishlist); afterwards " + NUMBER.format(diff.mergedOwned) + " owned and " + NUMBER.format(diff.mergedWish) + " on the wishlist.",
             "Replace: your collection becomes the backup; " + NUMBER.format(diff.removed) + " current mark(s) are removed" + unknownNote(diff.removedUnknown) +
-                ", afterwards " + NUMBER.format(diff.replaceOwned) + " owned and " + NUMBER.format(diff.replaceWish) + " on the wishlist."
-        ];
+                ", afterwards " + NUMBER.format(diff.replaceOwned) + " owned and " + NUMBER.format(diff.replaceWish) + " on the wishlist.");
         if (diff.newCustom || diff.removedCustom) {
             items.push("Calculators added by hand: merge adds " + NUMBER.format(diff.newCustom) + " and keeps all of yours; replace removes " +
                 NUMBER.format(diff.removedCustom) + " of yours that are not in the file.");
@@ -2226,7 +2250,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         if (mode === "merge" && !window.confirm("Merge adds or updates " + diff.changed + " calculator(s)" +
                 (diff.newCustom ? " and adds " + diff.newCustom + " calculator(s) added by hand" : "") +
                 (diff.newFixes ? " and adds " + diff.newFixes + " correction(s)" : "") +
-                (diff.newDetails ? " and adds details for " + diff.newDetails + " calculator(s)" : "") + ". Continue?")) {
+                (diff.newDetails ? " and adds details for " + diff.newDetails + " calculator(s)" : "") +
+                ". A merge never removes anything: what you removed since this backup comes back. Continue?")) {
             return;
         }
         const saved = await commit(op);
@@ -2326,7 +2351,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         const hadController = Boolean(navigator.serviceWorker.controller);
         navigator.serviceWorker.addEventListener("controllerchange", function () {
             if (!hadController) { return; } // first installation, not an update
-            View.banner("update", "A new version of the app is installed.", false,
+            View.banner("update", "A new version of the app is installed. Reload every open copy of the app (other tabs and windows too), " +
+                "so that none of them keeps running the old version.", false,
                 [{ label: "Reload now", run: function () { window.location.reload(); } }]);
         });
         navigator.serviceWorker.register("sw.js").catch(function () { /* offline start not available */ });

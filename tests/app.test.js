@@ -595,6 +595,7 @@ test("under a subpath: offline start, then an update is announced and served aft
         await page.waitForSelector("#list li");
         assert.equal(await page.title(), "Calculator Collection");
         await page.waitForSelector('[data-banner="update"]', { timeout: 15000 });
+        assert.match(await page.textContent('[data-banner="update"]'), /Reload every open copy of the app/);
         await Promise.all([page.waitForNavigation(), page.click('[data-banner="update"] button')]);
         await page.waitForSelector("#list li");
         assert.equal(await page.title(), "Calculator Collection v2");
@@ -1399,7 +1400,7 @@ test("backup reminder: shown when there is data and no recent backup since a cha
     await page.click('[data-banner="backup"] button:has-text("Later")');
     assert.equal(await page.locator('[data-banner="backup"]').count(), 0);
     await exportFile(page);
-    assert.match(await page.textContent("#backup-status"), /^Last backup on this device: .* \(today\)\.$/);
+    assert.match(await page.textContent("#backup-status"), /^Last backup on this device: .* \(today\), downloaded\. The app cannot check/);
     await page.reload();
     await page.waitForSelector("#list li");
     assert.equal(await page.locator('[data-banner="backup"]').count(), 0);
@@ -1760,5 +1761,85 @@ test("the import's count limits hold for the collection too: marks past them are
     assert.match(download.suggestedFilename(), /-too-large\.json$/);
     assert.equal(await page.textContent("#backup-status"), "No backup made on this device yet.");
     await assertClean(problems);
+    await context.close();
+});
+
+// Import dialog, unconfirmed downloads -------------------------------------------------------------------
+
+test("the merge dialog says that removals come back, and recommends Replace for an empty collection", async () => {
+    const file = JSON.stringify({ app: "calculator-inventory", schemaVersion: 4, items: { "m-curta-1": "owned", "m-curta-2": "wish" },
+        details: { "m-curta-2": { t: "a note" } } });
+    // Empty collection: Replace is recommended and has the focus.
+    let { context, page, problems } = await open();
+    await importText(page, file);
+    await page.waitForSelector("#import-review:not([hidden])");
+    assert.match(await page.textContent("#import-summary li"), /empty, so choose Replace.*new device/);
+    assert.doesNotMatch(await page.textContent("#import-summary"), /adds them back/);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "import-replace");
+    await assertClean(problems);
+    await context.close();
+    // A collection with data, where m-curta-2 was removed since the backup: merge would bring it and its details back.
+    const dialogs = [];
+    ({ context, page, problems } = await open({ dialog: (d) => { dialogs.push(d.message()); d.dismiss(); } }));
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    await importText(page, file);
+    await page.waitForSelector("#import-review:not([hidden])");
+    const summary = await page.textContent("#import-summary");
+    assert.doesNotMatch(summary, /choose Replace/);
+    assert.match(summary, /2 entries in the file .* are not in your collection now\. A merge adds them back, including anything you removed on purpose since this backup; only Replace undoes removals\./);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "import-merge");
+    await page.click("#import-merge");
+    assert.match(dialogs.join(" "), /never removes anything: what you removed since this backup comes back/);
+    assert.deepEqual(JSON.parse(await raw(page)).items, { "m-curta-1": "owned" }, "declined: nothing changed");
+    await assertClean(problems);
+    await context.close();
+});
+
+test("a backup through the share sheet is confirmed; a download is recorded as unconfirmed with a sooner reminder", async () => {
+    const data = JSON.stringify({ schemaVersion: 4, updatedAt: "2026-12-01T10:00:00.000Z", items: { "m-curta-1": "owned" } });
+    // Seed the data and stub the share sheet (a share target chosen, or the sheet cancelled).
+    const init = { script: (a) => {
+        if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); }
+        window.__shareResult = "ok";
+        Navigator.prototype.canShare = function () { return true; };
+        Navigator.prototype.share = function () {
+            return window.__shareResult === "ok" ? Promise.resolve() : Promise.reject(new DOMException("cancelled", "AbortError"));
+        };
+    }, arg: [KEY, data] };
+    let { context, page, problems } = await open({ init });
+    // A cancelled share sheet is not a backup.
+    await page.evaluate(() => { window.__shareResult = "cancel"; });
+    await page.click("#export");
+    assert.equal(await page.textContent("#backup-status"), "No backup made on this device yet.");
+    await page.evaluate(() => { window.__shareResult = "ok"; });
+    await page.click("#export");
+    await page.waitForFunction(() => /^Last backup on this device: .* \(today\)\.$/.test(document.getElementById("backup-status").textContent));
+    assert.match(await page.textContent('[data-banner="export"]'), /^Backup made/);
+    assert.equal(await raw(page, "calcinv.lastdownload.v1"), null);
+    // A later download is the newest backup, but unconfirmed.
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#export-download")]);
+    assert.ok(download);
+    assert.match(await page.textContent('[data-banner="export"]'), /downloaded.*cannot check that it was saved/);
+    assert.match(await page.textContent("#backup-status"), /\(today\), downloaded\./);
+    await assertClean(problems);
+    await context.close();
+
+    // Reminders: a download 8 days old with a change since reminds; a share 8 days old does not.
+    const days = (n) => new Date(Date.now() - n * 86400000).toISOString();
+    const changed = JSON.stringify({ schemaVersion: 4, updatedAt: days(1), items: { "m-curta-1": "owned" } });
+    const withKeys = (keys) => ({ script: (a) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1");
+        localStorage.setItem(a[0], a[1]); Object.entries(a[2]).forEach(([k, v]) => localStorage.setItem(k, v)); } }, arg: [KEY, changed, keys] });
+    ({ context, page } = await open({ init: withKeys({ "calcinv.lastdownload.v1": days(8) }) }));
+    assert.match(await page.textContent('[data-banner="backup"]'), /a download 8 days ago that the app cannot check/);
+    await context.close();
+    ({ context, page } = await open({ init: withKeys({ "calcinv.lastbackup.v1": days(8) }) }));
+    assert.equal(await page.locator('[data-banner="backup"]').count(), 0);
+    await context.close();
+    // A share newer than a download counts as confirmed.
+    ({ context, page } = await open({ init: withKeys({ "calcinv.lastdownload.v1": days(9), "calcinv.lastbackup.v1": days(8) }) }));
+    assert.equal(await page.locator('[data-banner="backup"]').count(), 0);
+    assert.match(await page.textContent("#backup-status"), /\(8 days ago\)\.$/);
     await context.close();
 });

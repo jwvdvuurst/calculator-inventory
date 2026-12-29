@@ -52,8 +52,9 @@ class CatalogueTests(unittest.TestCase):
         for c in CALCS:
             counts[c["b"]] = counts.get(c["b"], 0) + 1
         self.assertEqual(set(counts), {"canon", "casio", "curta", "hp", "sharp", "sinclair", "ti", "commodore", "friden",
-                                       "monroe", "philips", "radioshack", "remington", "victor", "wang"})
-        for brand, minimum in {"canon": 800, "casio": 1800, "hp": 100, "sharp": 1500, "sinclair": 40, "ti": 600}.items():
+                                       "monroe", "philips", "radioshack", "remington", "triumphadler", "victor", "wang"})
+        for brand, minimum in {"canon": 800, "casio": 1800, "hp": 100, "sharp": 1500, "sinclair": 40, "ti": 600,
+                               "triumphadler": 290}.items():
             self.assertGreaterEqual(counts[brand], minimum, brand)
         self.assertEqual(counts["curta"], 2)
         for brand, number in {"commodore": 18, "friden": 18, "monroe": 21, "philips": 12, "radioshack": 14,
@@ -82,6 +83,27 @@ class CatalogueTests(unittest.TestCase):
         for expected in [("hp", "41C"), ("hp", "12C"), ("sinclair", "Cambridge (version-1)"), ("casio", "FX82"),
                          ("ti", "SR50 (version-1)"), ("sharp", "PC1500")]:
             self.assertIn(expected, titles)
+
+    def test_triumph_adler_from_calcuseum(self) -> None:
+        # One brand for the Adler, Triumph and Triumph-Adler badges; the badge is in "also known as".
+        ta = {c["id"]: c for c in CALCS if c["b"] == "triumphadler"}
+        self.assertTrue(all(rid.isdigit() for rid in ta))
+        names = {(c["m"], c.get("k")) for c in ta.values()}
+        self.assertIn(("108T (version-1)", "ADLER 108 T"), names)
+        self.assertIn(("108T (version-2)", "TRIUMPH 108 T"), names)
+
+    def test_multi_source_manual_entries(self) -> None:
+        manual = json.loads((ROOT / "data" / "manual-entries.json").read_text(encoding="utf-8"))["entries"]
+        by_id = {c["id"]: c for c in CALCS}
+        for entry in manual:
+            self.assertTrue(all(u.strip().startswith("https://") for u in entry["src"].split(";")), entry)
+            self.assertEqual(by_id[entry["id"]]["m"], entry["m"])
+        self.assertEqual(len(manual), 25)
+        self.assertEqual(by_id["m-hp-49g"]["y"], 1999)
+        self.assertEqual(by_id["m-hp-49g"]["k"], "HP-49G")
+        self.assertNotIn("y", by_id["m-casio-fx-cg50"])
+        # Already listed under another name (FX1 Pro, 3100 "POCKET DIALER"): not added twice.
+        self.assertFalse({e["m"] for e in manual} & {"PRO fx-1", "3100 POCKET DIALER"})
 
     def test_collector_list_entries(self) -> None:
         collector = json.loads((ROOT / "data" / "collector-entries.json").read_text(encoding="utf-8"))
@@ -167,6 +189,18 @@ class StaticTests(unittest.TestCase):
         for pattern in self.PLATFORM_ONLY:
             self.assertNotRegex(outside, pattern)
         self.assertRegex(SCRIPT[begin:end], r"navigator\.userAgent", "the recorded exception is inside the markers")
+
+    def test_suggestion_form_matches_the_app(self) -> None:
+        # The app fills in the GitHub issue form through its address: file name, field id and repository must agree.
+        form = (ROOT / ".github" / "ISSUE_TEMPLATE" / "calculator-suggestion.yml").read_text(encoding="utf-8")
+        template = re.search(r'TEMPLATE: "([^"]+)"', SCRIPT).group(1)
+        field = re.search(r'FIELD: "([^"]+)"', SCRIPT).group(1)
+        address = re.search(r'FORM: "([^"]+)"', SCRIPT).group(1)
+        self.assertEqual(template, "calculator-suggestion.yml")
+        self.assertRegex(form, r"(?m)^    id: " + re.escape(field) + r"$")
+        self.assertRegex(form, r'(?m)^labels: \["catalogue-suggestion"\]$')
+        self.assertEqual(address, "https://github.com/jwvdvuurst/calculator-inventory/issues/new")
+        self.assertNotRegex(form, r"[\t]")  # YAML: spaces only
 
     def test_no_localstorage_clear(self) -> None:
         # Other apps on the same origin share localStorage: the app removes only its own keys.

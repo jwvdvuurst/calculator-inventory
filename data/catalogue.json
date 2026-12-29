@@ -1,5 +1,5 @@
 {
- "catalogueVersion": "2026-12-24.02c07cd",
+ "catalogueVersion": "2026-12-24.a0b577b",
  "source": {
   "name": "CALCUSEUM, Vintage Electronic Calculators (https://www.calcuseum.com)",
   "retrieved": "2026-12-24",
@@ -59914,6 +59914,2992 @@
    ]
   },
   {
+   "id": "47168",
+   "b": "triumphadler",
+   "m": "1012PD (version-1)",
+   "k": "ADLER 1012PD",
+   "p": "1012PD",
+   "y": 1982,
+   "t": "~1982",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "15448",
+   "b": "triumphadler",
+   "m": "1012PD (version-2)",
+   "k": "TRIUMPH 1012 PD",
+   "p": "1012PD (1012 PD)",
+   "y": 1982,
+   "t": "~1982",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "304182",
+   "b": "triumphadler",
+   "m": "1012PDII",
+   "k": "TA ADLER-ROYAL, 1012 PD-II",
+   "l": "Type: R003(1)",
+   "p": "1012PDII (1012 PD-II)",
+   "y": 1982,
+   "t": "~1982",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "36813",
+   "b": "triumphadler",
+   "m": "101XP",
+   "k": "TRIUMPH 101XP",
+   "p": "101XP",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "66927",
+   "b": "triumphadler",
+   "m": "108T (version-1)",
+   "k": "ADLER 108 T",
+   "l": "Type EC 28",
+   "p": "EC28 (EC 28)",
+   "y": 1975,
+   "t": "1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "09362",
+   "b": "triumphadler",
+   "m": "108T (version-2)",
+   "k": "TRIUMPH 108 T",
+   "p": "EC28 (EC 28)",
+   "y": 1975,
+   "t": "1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "09266",
+   "b": "triumphadler",
+   "m": "109T (version-1)",
+   "k": "ADLER 109 T",
+   "l": "Type EC 28A",
+   "p": "EC28A (EC 28)",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "67143",
+   "b": "triumphadler",
+   "m": "109T (version-2)",
+   "k": "TRIUMPH 109 T",
+   "p": "109T (109 T)",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "16724",
+   "b": "triumphadler",
+   "m": "10XP",
+   "k": "ADLER 10XP",
+   "p": "10XP",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "19321",
+   "b": "triumphadler",
+   "m": "10XPD (version-1)",
+   "k": "ADLER 10XPD",
+   "p": "10XPD",
+   "y": 1979,
+   "t": "1979",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "314720",
+   "b": "triumphadler",
+   "m": "10XPD (version-2)",
+   "k": "TRIUMPH 10XPD",
+   "p": "10XPD",
+   "y": 1979,
+   "t": "1979",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "36746",
+   "b": "triumphadler",
+   "m": "1120PD",
+   "k": "1120PD CARAT",
+   "p": "1120PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "302452",
+   "b": "triumphadler",
+   "m": "1121PD (version-1)",
+   "k": "ADLER 1121 PD",
+   "y": 1982,
+   "t": "~1982",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "14759",
+   "b": "triumphadler",
+   "m": "1121PD (version-2)",
+   "k": "TRIUMPH 1121 PD",
+   "l": "TYPE: CP70",
+   "p": "CP70",
+   "y": 1982,
+   "t": "~1982",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "37533",
+   "b": "triumphadler",
+   "m": "1121PD (version-3)",
+   "k": "TA, 1121PD CARAT",
+   "p": "1121PD",
+   "y": 1986,
+   "t": "~1986",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "301575",
+   "b": "triumphadler",
+   "m": "1121PD (version-4)",
+   "k": "TA, 1121PD nova",
+   "p": "1121PD",
+   "y": 1986,
+   "t": "~1986",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "19653",
+   "b": "triumphadler",
+   "m": "1121PDII",
+   "k": "TA",
+   "l": "Type: R003",
+   "p": "R003",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "12558",
+   "b": "triumphadler",
+   "m": "1122PD",
+   "k": "ADLER-ROYAL 1122PD",
+   "p": "122PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "11448",
+   "b": "triumphadler",
+   "m": "1123BE",
+   "p": "1123BE",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "12327",
+   "b": "triumphadler",
+   "m": "1123PD",
+   "k": "ADLER-ROYAL 1123PD",
+   "p": "1123PD",
+   "f": "Desktop"
+  },
+  {
+   "id": "34794",
+   "b": "triumphadler",
+   "m": "1200",
+   "k": "ADLER 1200",
+   "p": "1200",
+   "y": 1970,
+   "t": "1970",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "44790",
+   "b": "triumphadler",
+   "m": "1204 (version-1)",
+   "k": "ADLER 1204",
+   "l": "Type: EC3",
+   "p": "EC3",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "44588",
+   "b": "triumphadler",
+   "m": "1204 (version-2)",
+   "k": "TRIUMPH 1204",
+   "p": "1204",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "14922",
+   "b": "triumphadler",
+   "m": "1204P (version-1)",
+   "k": "ADLER 1204P",
+   "l": "Type: CP3",
+   "p": "CP3",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "89033",
+   "b": "triumphadler",
+   "m": "1204P (version-2)",
+   "k": "TRIUMPH 1204P",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "44473",
+   "b": "triumphadler",
+   "m": "1205 (version-1)",
+   "k": "ADLER 1205",
+   "p": "1205",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "14917",
+   "b": "triumphadler",
+   "m": "1205 (version-2)",
+   "k": "TRIUMPH 1205",
+   "p": "EC73 (EC7/3)",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "17252",
+   "b": "triumphadler",
+   "m": "1205P",
+   "k": "CP11",
+   "p": "CP11",
+   "y": 1974,
+   "t": "1974",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "37501",
+   "b": "triumphadler",
+   "m": "1206",
+   "k": "ADLER 1206",
+   "l": "Type: EC 31",
+   "p": "EC31",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "60328",
+   "b": "triumphadler",
+   "m": "120P (version-1)",
+   "k": "ADLER 120P",
+   "p": "120P",
+   "y": 1974,
+   "t": "~1974",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "31742",
+   "b": "triumphadler",
+   "m": "120P (version-2)",
+   "k": "ADLER 120P",
+   "p": "CP436 (CP43(6))",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "64378",
+   "b": "triumphadler",
+   "m": "120P (version-3)",
+   "k": "ADLER 120P",
+   "p": "CP4",
+   "y": 1976,
+   "t": "~1976",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "302891",
+   "b": "triumphadler",
+   "m": "120P (version-4)",
+   "k": "ADLER 120P",
+   "l": "Type: CP9",
+   "p": "CP9 (120P)",
+   "y": 1976,
+   "t": "~1976",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "18227",
+   "b": "triumphadler",
+   "m": "120P (version-5)",
+   "k": "TRIUMPH 120P",
+   "p": "120P",
+   "y": 1974,
+   "t": "~1974",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "14865",
+   "b": "triumphadler",
+   "m": "120P (version-6)",
+   "k": "TRIUMPH 120P",
+   "p": "CP4",
+   "y": 1976,
+   "t": "~1976",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "49301",
+   "b": "triumphadler",
+   "m": "120P (version-7)",
+   "k": "TRIUMPH 120P",
+   "p": "120P",
+   "y": 1974,
+   "t": "~1974",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "301730",
+   "b": "triumphadler",
+   "m": "120PD (version-1)",
+   "k": "ADLER 120PD",
+   "l": "Type CP 31",
+   "p": "CP31",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "310533",
+   "b": "triumphadler",
+   "m": "120PD (version-2)",
+   "k": "ADLER 120PD",
+   "p": "CP465 (CP46(5))",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "314826",
+   "b": "triumphadler",
+   "m": "120PD (version-3)",
+   "p": "CP428 (CP42(8))",
+   "y": 1980,
+   "t": "~mar-1980",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "12055",
+   "b": "triumphadler",
+   "m": "120PD (version-4)",
+   "k": "ADLER 120PD",
+   "p": "120PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "39804",
+   "b": "triumphadler",
+   "m": "120PD (version-5)",
+   "k": "TRIUMPH 120PD",
+   "p": "120PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "40544",
+   "b": "triumphadler",
+   "m": "120PD Plus",
+   "k": "TA ADLER-ROYAL, 120 PD Plus",
+   "p": "R010",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "11398",
+   "b": "triumphadler",
+   "m": "1210 (version-1)",
+   "k": "ADLER 1210",
+   "p": "1210",
+   "y": 1970,
+   "t": "1970",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "11913",
+   "b": "triumphadler",
+   "m": "1210 (version-2)",
+   "k": "TRIUMPH 1210",
+   "p": "1210",
+   "y": 1970,
+   "t": "1970",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "30777",
+   "b": "triumphadler",
+   "m": "1210PD",
+   "k": "ADLER 1210PD",
+   "l": "Tyuupe CP 31",
+   "p": "CP31 (CP 31)",
+   "y": 1977,
+   "t": "1977",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "44470",
+   "b": "triumphadler",
+   "m": "1214 (version-1)",
+   "k": "ADLER 1214",
+   "l": "Type: EC3",
+   "p": "EC3",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "30015",
+   "b": "triumphadler",
+   "m": "1214 (version-2)",
+   "k": "TRIUMPH 1214",
+   "l": "Type: EC3",
+   "p": "EC3",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "13316",
+   "b": "triumphadler",
+   "m": "1214P (version-1)",
+   "k": "ADLER 1214P",
+   "l": "Type: CP3",
+   "p": "CP3",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "317197",
+   "b": "triumphadler",
+   "m": "1214P (version-2)",
+   "y": 1973,
+   "t": "~1973",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "85548",
+   "b": "triumphadler",
+   "m": "1215 (version-1)",
+   "k": "ADLER 1215",
+   "l": "Type: EC7",
+   "p": "EC7 (EC 7)",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "15882",
+   "b": "triumphadler",
+   "m": "1215 (version-2)",
+   "k": "TRIUMPH 1215",
+   "p": "EC7",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "42889",
+   "b": "triumphadler",
+   "m": "1215P (version-1)",
+   "k": "ADLER 1215P",
+   "l": "Typ: CP 11",
+   "p": "CP11",
+   "y": 1974,
+   "t": "1974",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "15567",
+   "b": "triumphadler",
+   "m": "1215P (version-2)",
+   "k": "TRIUMPH 1215 P",
+   "l": "Typ: CP 11",
+   "p": "CP11",
+   "y": 1974,
+   "t": "1974",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "44402",
+   "b": "triumphadler",
+   "m": "1215S (version-1)",
+   "k": "ADLER 1215 S",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "17027",
+   "b": "triumphadler",
+   "m": "1215S (version-2)",
+   "k": "TRIUMPH 1215 S",
+   "p": "EC8",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "30849",
+   "b": "triumphadler",
+   "m": "1216 (version-1)",
+   "k": "ADLER 1216",
+   "y": 1976,
+   "t": "~1976",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "44751",
+   "b": "triumphadler",
+   "m": "1216 (version-2)",
+   "k": "ADLER 1216",
+   "l": "Type: EC31",
+   "p": "EC31",
+   "y": 1976,
+   "t": "~1976",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "89078",
+   "b": "triumphadler",
+   "m": "1216 (version-3)",
+   "k": "TRIUMPH 1216",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "12221",
+   "b": "triumphadler",
+   "m": "1216 (version-4)",
+   "k": "TRIUMPH 1216",
+   "l": "Type: EC31",
+   "p": "EC31",
+   "y": 1976,
+   "t": "~1976",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "49999",
+   "b": "triumphadler",
+   "m": "1216AD (version-1)",
+   "k": "ADLER 1216AD",
+   "y": 1976,
+   "t": "~1976",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "13525",
+   "b": "triumphadler",
+   "m": "1216AD (version-2)",
+   "k": "ADLER 1216AD",
+   "l": "Type: EC32",
+   "p": "EC32",
+   "y": 1976,
+   "t": "1976",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "17949",
+   "b": "triumphadler",
+   "m": "1216P",
+   "k": "ADLER 1216P",
+   "p": "1216P",
+   "y": 1976,
+   "t": "~feb-1976",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "12220",
+   "b": "triumphadler",
+   "m": "1217 (version-1)",
+   "k": "ADLER 1217",
+   "l": "TYPE EC-52",
+   "p": "EC52",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "12976",
+   "b": "triumphadler",
+   "m": "1217 (version-2)",
+   "k": "ADLER 1217",
+   "l": "TYPE EC-52",
+   "p": "EC52",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "15447",
+   "b": "triumphadler",
+   "m": "1217 (version-3)",
+   "k": "ADLER 1217",
+   "l": "TYPE EC-52",
+   "p": "EC52 (EC-52)",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "38529",
+   "b": "triumphadler",
+   "m": "1217 (version-4)",
+   "k": "ADLER 1217",
+   "l": "TYPE EC-52",
+   "p": "EC52",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "61136",
+   "b": "triumphadler",
+   "m": "1217 (version-5)",
+   "k": "TRIUMPH 1217",
+   "p": "1217",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "66845",
+   "b": "triumphadler",
+   "m": "1217 (version-6)",
+   "k": "TRIUMPH 1217",
+   "p": "1217",
+   "y": 1978,
+   "t": "~1978",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "67443",
+   "b": "triumphadler",
+   "m": "1217 (version-7)",
+   "k": "TRIUMPH 1217",
+   "p": "1217",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "85549",
+   "b": "triumphadler",
+   "m": "1217AD",
+   "p": "1217AD",
+   "y": 1976,
+   "t": "~nov-1976",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "19650",
+   "b": "triumphadler",
+   "m": "1217II (version-1)",
+   "k": "ADLER",
+   "p": "1217II (1217 II)",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "63987",
+   "b": "triumphadler",
+   "m": "1217II (version-2)",
+   "k": "TA, TRIUMPH",
+   "l": "TYPE: R004",
+   "p": "1217II (1217 II)",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "301062",
+   "b": "triumphadler",
+   "m": "1217II (version-3)",
+   "k": "ADLER",
+   "l": "TYPE: R004",
+   "p": "1217II (1217 II)",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop"
+  },
+  {
+   "id": "34346",
+   "b": "triumphadler",
+   "m": "1217II (version-4)",
+   "k": "TRIUMPH",
+   "p": "1217II (1217 II)",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop"
+  },
+  {
+   "id": "12382",
+   "b": "triumphadler",
+   "m": "1217PD (version-1)",
+   "k": "ADLER 1217PD",
+   "l": "Type:CP10",
+   "p": "CP10",
+   "y": 1976,
+   "t": "~1976",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "85551",
+   "b": "triumphadler",
+   "m": "1217PD (version-2)",
+   "k": "ADLER 1217PD",
+   "l": "Type:CP42",
+   "p": "CP42",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "16422",
+   "b": "triumphadler",
+   "m": "1218 (version-1)",
+   "k": "ADLER 1218",
+   "l": "TYPE EC-53",
+   "p": "EC53",
+   "y": 1978,
+   "t": "~1978",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "89071",
+   "b": "triumphadler",
+   "m": "1218 (version-2)",
+   "k": "TRIUMPH 1218",
+   "p": "1218",
+   "y": 1978,
+   "t": "~1978",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "60014",
+   "b": "triumphadler",
+   "m": "1218AD (version-1)",
+   "k": "ADLER 1218 AD",
+   "p": "1218AD (1218 AD)",
+   "y": 1978,
+   "t": "~1978",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "302279",
+   "b": "triumphadler",
+   "m": "1218AD (version-2)",
+   "k": "TRIUMPH 1218 AD",
+   "p": "1218AD (1218 AD)",
+   "y": 1978,
+   "t": "~1978",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "14841",
+   "b": "triumphadler",
+   "m": "1218P",
+   "k": "ADLER 1218 P",
+   "l": "Typ: CP14",
+   "p": "CP14",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "15085",
+   "b": "triumphadler",
+   "m": "121C",
+   "k": "ADLER 121C",
+   "l": "Type EC 29",
+   "p": "EC29",
+   "y": 1975,
+   "t": "1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "13293",
+   "b": "triumphadler",
+   "m": "121P (version-1)",
+   "k": "ADLER 121P",
+   "l": "CP9",
+   "p": "CP9",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "89369",
+   "b": "triumphadler",
+   "m": "121P (version-2)",
+   "k": "ADLER 121P",
+   "l": "Typ: CP43(4)",
+   "p": "CP434 (CP43(4))",
+   "y": 1980,
+   "t": "~mar-1980",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "300612",
+   "b": "triumphadler",
+   "m": "121P (version-3)",
+   "k": "TRIUMPH 121P",
+   "p": "121P",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "85552",
+   "b": "triumphadler",
+   "m": "121PD (version-01)",
+   "k": "ADLER 121PD",
+   "l": "Type: CP41",
+   "p": "CP41",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "19733",
+   "b": "triumphadler",
+   "m": "121PD (version-02)",
+   "k": "ADLER 121PD",
+   "p": "121PD",
+   "y": 1980,
+   "t": "~mar-1980",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "30522",
+   "b": "triumphadler",
+   "m": "121PD (version-03)",
+   "k": "ADLER 121PD",
+   "p": "121PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "36241",
+   "b": "triumphadler",
+   "m": "121PD (version-04)",
+   "k": "ADLER 121PD",
+   "p": "121PD",
+   "y": 1977,
+   "t": "~1977",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "45042",
+   "b": "triumphadler",
+   "m": "121PD (version-05)",
+   "k": "TRIUMPH 121PD",
+   "p": "CP42",
+   "y": 1977,
+   "t": "~1977",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "38660",
+   "b": "triumphadler",
+   "m": "121PD (version-06)",
+   "p": "121PD",
+   "y": 1979,
+   "t": "~1979",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "305968",
+   "b": "triumphadler",
+   "m": "121PD (version-07)",
+   "k": "TRIUMPH 121PD",
+   "l": "Type: CP46(3)",
+   "p": "CP463 (CP46(3)) (121PD)",
+   "y": 1979,
+   "t": "~1979",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "12318",
+   "b": "triumphadler",
+   "m": "121PD (version-08)",
+   "k": "ADLER 121PD",
+   "p": "121PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "45453",
+   "b": "triumphadler",
+   "m": "121PD (version-09)",
+   "k": "TRIUMPH 121PD",
+   "p": "CP41",
+   "y": 1977,
+   "t": "~1977",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "45573",
+   "b": "triumphadler",
+   "m": "121PD (version-10)",
+   "k": "TA, ADLER 121PD",
+   "p": "121PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "30751",
+   "b": "triumphadler",
+   "m": "121PD (version-11)",
+   "k": "TA, TRIUMPH 121PD",
+   "p": "121PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "31389",
+   "b": "triumphadler",
+   "m": "121PD Plus",
+   "k": "121 PD plus",
+   "p": "121PDplus (121 PD plus)",
+   "y": 1994,
+   "t": "~1994",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "49773",
+   "b": "triumphadler",
+   "m": "121XPD (version-1)",
+   "k": "ADLER 121XPD",
+   "p": "CP44(10)",
+   "y": 1977,
+   "t": "~1977",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "12564",
+   "b": "triumphadler",
+   "m": "121XPD (version-2)",
+   "k": "TRIUMPH 121XPD",
+   "p": "121XPD",
+   "y": 1977,
+   "t": "~1977",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "14622",
+   "b": "triumphadler",
+   "m": "1228PD (version-1)",
+   "k": "ADLER 1228PD",
+   "p": "1228PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "89109",
+   "b": "triumphadler",
+   "m": "1228PD (version-2)",
+   "k": "ADLER 1228PD",
+   "p": "CP468 (CP46(8))",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "313351",
+   "b": "triumphadler",
+   "m": "1228PD (version-3)",
+   "k": "ADLER 1228PD",
+   "p": "CP461 (CP46(1))",
+   "f": "Desktop with Display",
+   "g": [
+    "Multiple-type display"
+   ]
+  },
+  {
+   "id": "305577",
+   "b": "triumphadler",
+   "m": "1228PD (version-4)",
+   "k": "TA, ADLER 12228PD",
+   "p": "1228PD",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "47694",
+   "b": "triumphadler",
+   "m": "1228PD (version-5)",
+   "k": "TRIUMPH 1228PD",
+   "p": "1228PD",
+   "y": 1970,
+   "t": "197?",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "45450",
+   "b": "triumphadler",
+   "m": "1228PD (version-6)",
+   "p": "12228PD",
+   "y": 1978,
+   "t": "~1978",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "34347",
+   "b": "triumphadler",
+   "m": "1228PD plus",
+   "k": "1228 PD plus",
+   "l": "TYPE: R010",
+   "p": "R010",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "306976",
+   "b": "triumphadler",
+   "m": "126P (version-1)",
+   "k": "ADLER 126P",
+   "p": "126P",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "30375",
+   "b": "triumphadler",
+   "m": "126P (version-2)",
+   "k": "TRIUMPH 126P",
+   "p": "126P",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "64930",
+   "b": "triumphadler",
+   "m": "12P (version-1)",
+   "k": "ADLER 12P",
+   "l": "Typ: CP43(8)",
+   "p": "CP438 (CP43(8))",
+   "y": 1980,
+   "t": "~mar-1980",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "14641",
+   "b": "triumphadler",
+   "m": "12P (version-2)",
+   "k": "TRIUMPH 12P",
+   "p": "CP43",
+   "y": 1980,
+   "t": "~mar-1980",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "311490",
+   "b": "triumphadler",
+   "m": "12P (version-3)",
+   "l": "Type: R002",
+   "p": "R002",
+   "y": 1980,
+   "t": "~mar-1980",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "317384",
+   "b": "triumphadler",
+   "m": "12P (version-4)",
+   "k": "ADLER 12P",
+   "p": "12P",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "40543",
+   "b": "triumphadler",
+   "m": "12P (version-5)",
+   "k": "TA, ADLER 12P",
+   "p": "12P",
+   "y": 1980,
+   "t": "~mar-1980",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "18830",
+   "b": "triumphadler",
+   "m": "12XP",
+   "k": "ADLER 12XP",
+   "p": "12XP",
+   "y": 1979,
+   "t": "1979",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "12992",
+   "b": "triumphadler",
+   "m": "12XPD",
+   "k": "TRIUMPH 12XPD",
+   "p": "12XPD",
+   "y": 1979,
+   "t": "1979",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "44471",
+   "b": "triumphadler",
+   "m": "1414P (version-1)",
+   "k": "ADLER 1414P",
+   "p": "1414P",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "16673",
+   "b": "triumphadler",
+   "m": "1414P (version-2)",
+   "k": "TRIUMPH 1414P",
+   "p": "1414P",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "18780",
+   "b": "triumphadler",
+   "m": "1426P (version-1)",
+   "k": "ADLER 1426P",
+   "p": "1426P",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "309415",
+   "b": "triumphadler",
+   "m": "1426P (version-2)",
+   "k": "TRIUMPH 1426P",
+   "p": "1426P",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "36156",
+   "b": "triumphadler",
+   "m": "1428PD (version-1)",
+   "k": "ADLER 1428PD",
+   "p": "1428PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "315318",
+   "b": "triumphadler",
+   "m": "1428PD (version-2)",
+   "k": "TA, ADLER",
+   "l": "Type: R001(6)",
+   "p": "R0016 (R001(6))",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "89110",
+   "b": "triumphadler",
+   "m": "1428PD (version-3)",
+   "k": "TRIUMPH 1428PD",
+   "p": "CP4211 (CP42(11))",
+   "y": 1980,
+   "t": "~1980",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "36005",
+   "b": "triumphadler",
+   "m": "1428PD (version-4)",
+   "p": "1428PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "18469",
+   "b": "triumphadler",
+   "m": "1428PD (version-5)",
+   "k": "TRIUMPH 1428PD",
+   "p": "1428PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "39193",
+   "b": "triumphadler",
+   "m": "1428PD (version-6)",
+   "p": "1428PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "85554",
+   "b": "triumphadler",
+   "m": "1428PD plus",
+   "p": "1428PDplus (1428PD plus)",
+   "f": "Desktop"
+  },
+  {
+   "id": "08104",
+   "b": "triumphadler",
+   "m": "1612",
+   "k": "ADLER",
+   "p": "1612",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "30255",
+   "b": "triumphadler",
+   "m": "1620",
+   "k": "TRIUMPH 1620",
+   "l": "Type EC",
+   "p": "EC",
+   "y": 1970,
+   "t": "1970",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "30253",
+   "b": "triumphadler",
+   "m": "1622",
+   "k": "ADLER 1622",
+   "p": "1622",
+   "y": 1970,
+   "t": "~1970",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "16972",
+   "b": "triumphadler",
+   "m": "1977",
+   "k": "ADLER 1977",
+   "l": "EC 43",
+   "p": "EC43",
+   "y": 1977,
+   "t": "~1977",
+   "f": "Pocket"
+  },
+  {
+   "id": "18383",
+   "b": "triumphadler",
+   "m": "1979",
+   "k": "TRIUMPH 1979",
+   "l": "EC 45",
+   "p": "EC45",
+   "f": "Pocket"
+  },
+  {
+   "id": "19810",
+   "b": "triumphadler",
+   "m": "1980 (version-1)",
+   "k": "ADLER SOLAR 1980",
+   "p": "1980",
+   "y": 1976,
+   "t": "1976",
+   "f": "Pocket"
+  },
+  {
+   "id": "70190",
+   "b": "triumphadler",
+   "m": "1980 (version-2)",
+   "k": "TRIUMPH SOLAR 1980",
+   "p": "1980",
+   "y": 1976,
+   "t": "1976",
+   "f": "Pocket"
+  },
+  {
+   "id": "19732",
+   "b": "triumphadler",
+   "m": "1981",
+   "k": "ADLER SOLAR 1981",
+   "y": 1981,
+   "t": "~1981",
+   "f": "Pocket"
+  },
+  {
+   "id": "15669",
+   "b": "triumphadler",
+   "m": "2",
+   "k": "TA Concorde 2",
+   "l": "H-8",
+   "p": "Concorde 2",
+   "y": 1991,
+   "t": "1991",
+   "f": "Pocket"
+  },
+  {
+   "id": "15285",
+   "b": "triumphadler",
+   "m": "3",
+   "k": "TA minicom_3",
+   "p": "minicom 3",
+   "y": 1979,
+   "t": "1979",
+   "f": "Desktop with Display",
+   "g": [
+    "Data"
+   ]
+  },
+  {
+   "id": "18088",
+   "b": "triumphadler",
+   "m": "4",
+   "k": "TA minicom_4",
+   "l": "Model: TA minicom _4",
+   "p": "minicom 4",
+   "y": 1980,
+   "t": "1980",
+   "f": "Desktop with Display",
+   "g": [
+    "Time"
+   ]
+  },
+  {
+   "id": "30607",
+   "b": "triumphadler",
+   "m": "4212PD (version-1)",
+   "k": "TRIUMPH 4212PD",
+   "p": "4212PD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "12806",
+   "b": "triumphadler",
+   "m": "4212PD (version-2)",
+   "k": "TA, 4212 PD nova",
+   "p": "4212PD (4112 PD)",
+   "f": "Desktop"
+  },
+  {
+   "id": "35809",
+   "b": "triumphadler",
+   "m": "4212PD (version-3)",
+   "k": "TA, 4212 PD CARAT",
+   "p": "4212PD (4112 PD)",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "85555",
+   "b": "triumphadler",
+   "m": "4HPD",
+   "p": "4HPD",
+   "f": "Pocket"
+  },
+  {
+   "id": "49741",
+   "b": "triumphadler",
+   "m": "550HD",
+   "k": "TA",
+   "p": "550HD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "09267",
+   "b": "triumphadler",
+   "m": "60 (version-1)",
+   "k": "ADLER 60",
+   "l": "Type: EC 60",
+   "p": "EC60 (EC 60)",
+   "y": 1973,
+   "t": "1973",
+   "f": "Pocket"
+  },
+  {
+   "id": "11504",
+   "b": "triumphadler",
+   "m": "60 (version-2)",
+   "k": "TRIUMPH 60",
+   "l": "Type: EC 60",
+   "p": "EC60 (EC 60)",
+   "y": 1973,
+   "t": "1973",
+   "f": "Pocket"
+  },
+  {
+   "id": "45043",
+   "b": "triumphadler",
+   "m": "6600HD",
+   "k": "TA",
+   "p": "6600HD",
+   "y": 1991,
+   "t": "~1991",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "309501",
+   "b": "triumphadler",
+   "m": "80 (version-1)",
+   "k": "ADLER 80",
+   "l": "Type: EC10",
+   "p": "EC10",
+   "y": 1972,
+   "t": "1972",
+   "f": "Pocket"
+  },
+  {
+   "id": "14591",
+   "b": "triumphadler",
+   "m": "80 (version-2)",
+   "k": "TRIUMPH 80",
+   "l": "Type: EC10",
+   "p": "EC10",
+   "y": 1972,
+   "t": "1972",
+   "f": "Pocket"
+  },
+  {
+   "id": "89045",
+   "b": "triumphadler",
+   "m": "800 (version-1)",
+   "k": "ADLER 800",
+   "p": "800",
+   "y": 1972,
+   "t": "1972",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "15027",
+   "b": "triumphadler",
+   "m": "800 (version-2)",
+   "k": "TRIUMPH 800",
+   "l": "Type: ECB",
+   "p": "ECB",
+   "y": 1972,
+   "t": "1972",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "41897",
+   "b": "triumphadler",
+   "m": "804 (version-1)",
+   "k": "ADLER 804",
+   "l": "Type: EC1",
+   "p": "EC1",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "10318",
+   "b": "triumphadler",
+   "m": "804 (version-2)",
+   "k": "TRIUMPH 804",
+   "l": "Type: EC1",
+   "p": "EC1",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "44468",
+   "b": "triumphadler",
+   "m": "804AD (version-1)",
+   "k": "ADLER 804AD",
+   "p": "804AD",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "10992",
+   "b": "triumphadler",
+   "m": "804AD (version-2)",
+   "k": "TRIUMPH 804AD",
+   "l": "type: EC2",
+   "p": "EC2",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "13516",
+   "b": "triumphadler",
+   "m": "805",
+   "k": "ADLER 805",
+   "l": "Type: EC4",
+   "p": "EC4",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "78261",
+   "b": "triumphadler",
+   "m": "805AD (version-1)",
+   "k": "ADLER 805AD",
+   "p": "805AD",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "30481",
+   "b": "triumphadler",
+   "m": "805AD (version-2)",
+   "k": "TRIUMPH 805AD",
+   "p": "805AD",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "30065",
+   "b": "triumphadler",
+   "m": "805N",
+   "k": "ADLER 805N",
+   "l": "Type: EC9",
+   "p": "EC9",
+   "y": 1974,
+   "t": "~1974",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "70121",
+   "b": "triumphadler",
+   "m": "805NAD",
+   "k": "ADLER 805N AD",
+   "l": "Type: EC10",
+   "p": "EC10",
+   "y": 1974,
+   "t": "~1974",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "41884",
+   "b": "triumphadler",
+   "m": "806 (version-1)",
+   "k": "ADLER 806",
+   "l": "Type: EC34",
+   "p": "EC34",
+   "y": 1976,
+   "t": "~nov-1976",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "13238",
+   "b": "triumphadler",
+   "m": "806 (version-2)",
+   "k": "TRIUMPH 806",
+   "l": "Type: EC34",
+   "p": "EC34",
+   "y": 1976,
+   "t": "~nov-1976",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "16695",
+   "b": "triumphadler",
+   "m": "807 (version-1)",
+   "k": "ADLER 807",
+   "l": "TYPE EC-51",
+   "p": "EC51 (EC-51)",
+   "y": 1978,
+   "t": "~1978",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "303845",
+   "b": "triumphadler",
+   "m": "807 (version-2)",
+   "k": "TRIUMPH 807",
+   "l": "TYPE EC-51",
+   "p": "EC51",
+   "y": 1978,
+   "t": "~1978",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "43137",
+   "b": "triumphadler",
+   "m": "80C (version-1)",
+   "k": "ADLER 80C",
+   "l": "Type EC 21",
+   "p": "EC21 (EC 21)",
+   "y": 1974,
+   "t": "~1974",
+   "f": "Pocket"
+  },
+  {
+   "id": "09268",
+   "b": "triumphadler",
+   "m": "80C (version-2)",
+   "k": "ADLER 80C",
+   "l": "Type EC 21",
+   "p": "EC21 (EC 21)",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "46949",
+   "b": "triumphadler",
+   "m": "80C (version-3)",
+   "k": "ADLER 80 C",
+   "l": "Type EC 21B",
+   "p": "EC21B (EC 21B)",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "61536",
+   "b": "triumphadler",
+   "m": "80C (version-4)",
+   "k": "TRIUMPH 80C",
+   "l": "Type EC 21",
+   "p": "EC21 (EC 21)",
+   "y": 1974,
+   "t": "~1974",
+   "f": "Pocket"
+  },
+  {
+   "id": "13713",
+   "b": "triumphadler",
+   "m": "80C (version-5)",
+   "k": "TRIUMPH 80C",
+   "l": "Type EC 21",
+   "p": "EC21 (EC 21)",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "11202",
+   "b": "triumphadler",
+   "m": "80C (version-6)",
+   "k": "TRIUMPH 80 C",
+   "p": "EC21B (EC 21B)",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "13538",
+   "b": "triumphadler",
+   "m": "80CS",
+   "k": "ADLER 80CS",
+   "p": "EC40",
+   "y": 1977,
+   "t": "~1977",
+   "f": "Pocket"
+  },
+  {
+   "id": "12435",
+   "b": "triumphadler",
+   "m": "80D (version-1)",
+   "k": "ADLER 80D",
+   "l": "Type: EC 80D",
+   "p": "EC80D (EC 80D)",
+   "y": 1973,
+   "t": "~1973",
+   "f": "Pocket"
+  },
+  {
+   "id": "309730",
+   "b": "triumphadler",
+   "m": "80D (version-2)",
+   "k": "ADLER 80D",
+   "l": "Type: EC 80D",
+   "p": "EC80D (EC 80D)",
+   "y": 1973,
+   "t": "~1973",
+   "f": "Pocket"
+  },
+  {
+   "id": "306164",
+   "b": "triumphadler",
+   "m": "80D (version-3)",
+   "k": "TRIUMPH 80D",
+   "l": "Type: EC 80D",
+   "p": "EC80D (EC 80D)",
+   "y": 1973,
+   "t": "~1973",
+   "f": "Pocket"
+  },
+  {
+   "id": "31549",
+   "b": "triumphadler",
+   "m": "80S (version-1)",
+   "k": "ADLER 80 S",
+   "l": "Type EC 22",
+   "p": "EC22",
+   "y": 1974,
+   "t": "~1974",
+   "f": "Pocket"
+  },
+  {
+   "id": "307819",
+   "b": "triumphadler",
+   "m": "80S (version-2)",
+   "k": "TRIUMPH 80 S",
+   "y": 1974,
+   "t": "~1974",
+   "f": "Pocket"
+  },
+  {
+   "id": "316367",
+   "b": "triumphadler",
+   "m": "80S (version-3)",
+   "k": "ADLER 80 S",
+   "l": "Type EC 22",
+   "p": "EC22",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "45381",
+   "b": "triumphadler",
+   "m": "80S (version-4)",
+   "k": "ADLER 80 S",
+   "l": "Type EC 22A",
+   "p": "EC22A",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "09269",
+   "b": "triumphadler",
+   "m": "80S (version-5)",
+   "k": "TRIUMPH 80 S",
+   "p": "EC22B",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "11277",
+   "b": "triumphadler",
+   "m": "81 (version-1)",
+   "k": "ADLER 81",
+   "l": "Type EC11",
+   "p": "EC11",
+   "y": 1973,
+   "t": "1973",
+   "f": "Pocket"
+  },
+  {
+   "id": "41564",
+   "b": "triumphadler",
+   "m": "81 (version-2)",
+   "k": "ADLER 81",
+   "p": "EC11",
+   "y": 1973,
+   "t": "1973",
+   "f": "Pocket"
+  },
+  {
+   "id": "08800",
+   "b": "triumphadler",
+   "m": "81 (version-3)",
+   "k": "TRIUMPH 81",
+   "l": "Type: EC11",
+   "p": "EC11",
+   "y": 1973,
+   "t": "1973",
+   "f": "Pocket"
+  },
+  {
+   "id": "08799",
+   "b": "triumphadler",
+   "m": "81 (version-4)",
+   "k": "TRIUMPH 81",
+   "l": "Type: EC11",
+   "p": "EC11",
+   "y": 1973,
+   "t": "1973",
+   "f": "Pocket"
+  },
+  {
+   "id": "85556",
+   "b": "triumphadler",
+   "m": "810PD",
+   "p": "810PD",
+   "f": "Desktop"
+  },
+  {
+   "id": "302057",
+   "b": "triumphadler",
+   "m": "814 (version-1)",
+   "k": "ADLER 814",
+   "l": "Type: EC1M",
+   "p": "EC1M",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "33863",
+   "b": "triumphadler",
+   "m": "814 (version-2)",
+   "k": "TRIUMPH 814",
+   "l": "Type: EC1M",
+   "p": "EC1M",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "44469",
+   "b": "triumphadler",
+   "m": "814AD (version-1)",
+   "k": "ADLER 814 AD",
+   "p": "814AD",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "16434",
+   "b": "triumphadler",
+   "m": "814AD (version-2)",
+   "k": "TRIUMPH 814 AD",
+   "l": "Type: EC2",
+   "p": "EC2",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "16388",
+   "b": "triumphadler",
+   "m": "815 (version-1)",
+   "k": "ADLER 815",
+   "l": "Type: EC 4M",
+   "p": "EC4M (EC 4M)",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "89072",
+   "b": "triumphadler",
+   "m": "815 (version-2)",
+   "k": "TRIUMPH 815",
+   "l": "Type: EC 4M",
+   "p": "EC4M (EC 4M)",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "85557",
+   "b": "triumphadler",
+   "m": "815AD",
+   "k": "ADLER 815AD",
+   "y": 1973,
+   "t": "1973",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "16976",
+   "b": "triumphadler",
+   "m": "816AD (version-1)",
+   "k": "ADLER 816AD",
+   "l": "Type: EC30",
+   "p": "EC30 (EC 30)",
+   "y": 1976,
+   "t": "~1976",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "14989",
+   "b": "triumphadler",
+   "m": "816AD (version-2)",
+   "k": "TRIUMPH 816AD",
+   "l": "Type: EC30",
+   "p": "EC30",
+   "y": 1976,
+   "t": "~1976",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "315826",
+   "b": "triumphadler",
+   "m": "816AD (version-3)",
+   "y": 1976,
+   "t": "~1976",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "45261",
+   "b": "triumphadler",
+   "m": "81C (version-1)",
+   "k": "ADLER 81 C",
+   "l": "Type EC 23B",
+   "p": "EC23B (EC 23B)",
+   "y": 1975,
+   "t": "1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "09778",
+   "b": "triumphadler",
+   "m": "81C (version-2)",
+   "k": "TRIUMPH 81 C",
+   "l": "Type EC 23B",
+   "p": "EC23B (EC 23B)",
+   "y": 1975,
+   "t": "1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "31492",
+   "b": "triumphadler",
+   "m": "81CS (version-1)",
+   "k": "ADLER 81CS",
+   "l": "EC 41",
+   "p": "EC41 (EC 41)",
+   "y": 1977,
+   "t": "1977",
+   "f": "Pocket"
+  },
+  {
+   "id": "13981",
+   "b": "triumphadler",
+   "m": "81CS (version-2)",
+   "k": "ADLER 81CS",
+   "l": "EC 41",
+   "p": "EC41 (EC 41)",
+   "y": 1977,
+   "t": "~1977",
+   "f": "Pocket"
+  },
+  {
+   "id": "69863",
+   "b": "triumphadler",
+   "m": "81CS (version-3)",
+   "k": "TRIUMPH 81CS",
+   "p": "EC41 (EC 41)",
+   "y": 1977,
+   "t": "~1977",
+   "f": "Pocket"
+  },
+  {
+   "id": "309736",
+   "b": "triumphadler",
+   "m": "81CS (version-4)",
+   "k": "TRIUMPH 81CS",
+   "l": "EC41 (EC 41)",
+   "p": "EC41 (EC 41)",
+   "y": 1977,
+   "t": "~1977",
+   "f": "Pocket"
+  },
+  {
+   "id": "43870",
+   "b": "triumphadler",
+   "m": "81D",
+   "p": "81D",
+   "y": 1970,
+   "t": "197?",
+   "f": "Pocket"
+  },
+  {
+   "id": "13714",
+   "b": "triumphadler",
+   "m": "81S (version-1)",
+   "k": "ADLER 81 S",
+   "l": "Type EC 24",
+   "p": "EC24 (EC 24)",
+   "y": 1974,
+   "t": "~1974",
+   "f": "Pocket"
+  },
+  {
+   "id": "45382",
+   "b": "triumphadler",
+   "m": "81S (version-2)",
+   "k": "ADLER 81 S",
+   "l": "Type EC 24A",
+   "p": "EC24A (EC 24A)",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "307820",
+   "b": "triumphadler",
+   "m": "81S (version-3)",
+   "k": "TRIUMPH 81S",
+   "l": "Type EC 24",
+   "p": "EC24 (EC 24)",
+   "y": 1974,
+   "t": "~1974",
+   "f": "Pocket"
+  },
+  {
+   "id": "302508",
+   "b": "triumphadler",
+   "m": "81S (version-4)",
+   "k": "TRIUMPH 81S",
+   "l": "Type EC 24",
+   "p": "EC24 (EC 24)",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "08798",
+   "b": "triumphadler",
+   "m": "81S (version-5)",
+   "k": "TRIUMPH 81S",
+   "l": "Type EC 24A",
+   "p": "EC24A (EC 24A)",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "32870",
+   "b": "triumphadler",
+   "m": "81SN (version-1)",
+   "k": "ADLER 81 SN",
+   "l": "EC 63",
+   "p": "EC63 (EC 63)",
+   "y": 1978,
+   "t": "1978",
+   "f": "Pocket"
+  },
+  {
+   "id": "17937",
+   "b": "triumphadler",
+   "m": "81SN (version-2)",
+   "k": "TRIUMPH 81 SN",
+   "p": "81SN",
+   "f": "Pocket"
+  },
+  {
+   "id": "40447",
+   "b": "triumphadler",
+   "m": "8210PD (version-1)",
+   "k": "ADLER 8210PD",
+   "l": "Type: CP48",
+   "p": "CP48",
+   "f": "Desktop"
+  },
+  {
+   "id": "14758",
+   "b": "triumphadler",
+   "m": "8210PD (version-2)",
+   "k": "TA, TRIUMPH 8210PD",
+   "p": "CP48",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "308997",
+   "b": "triumphadler",
+   "m": "8212PD CARAT",
+   "k": "TA, 8212 PD CARAT",
+   "l": "Model: 8212PD CARAT",
+   "p": "8212PDCARAT (8212PD CARAT)",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "14010",
+   "b": "triumphadler",
+   "m": "8212PD nova",
+   "k": "TA, 8210 PD nova, ADLER",
+   "p": "8212PDnova (8212PD nova)",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "13524",
+   "b": "triumphadler",
+   "m": "82M",
+   "k": "ADLER 82 M",
+   "l": "Type EC 26",
+   "p": "EC26 (EC 26)",
+   "y": 1974,
+   "t": "1974",
+   "f": "Pocket",
+   "g": [
+    "Converter"
+   ]
+  },
+  {
+   "id": "14790",
+   "b": "triumphadler",
+   "m": "84F",
+   "k": "TRIUMPH 84 F",
+   "l": "Type EC 27",
+   "p": "EC27",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket",
+   "g": [
+    "Financial+Business"
+   ]
+  },
+  {
+   "id": "70194",
+   "b": "triumphadler",
+   "m": "85",
+   "k": "ADLER 85",
+   "l": "Type EC 17",
+   "p": "EC17",
+   "y": 1970,
+   "t": "197?",
+   "f": "Pocket",
+   "g": [
+    "Converter"
+   ]
+  },
+  {
+   "id": "62401",
+   "b": "triumphadler",
+   "m": "8600HD",
+   "p": "8600HD",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "09271",
+   "b": "triumphadler",
+   "m": "88T (version-1)",
+   "k": "ADLER 88 T",
+   "p": "EC25",
+   "y": 1974,
+   "t": "1974",
+   "f": "Pocket"
+  },
+  {
+   "id": "306442",
+   "b": "triumphadler",
+   "m": "88T (version-2)",
+   "k": "ADLER 88 T",
+   "l": "Type EC 25",
+   "p": "EC25",
+   "y": 1975,
+   "t": "1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "09270",
+   "b": "triumphadler",
+   "m": "88T (version-3)",
+   "k": "ADLER 88 T",
+   "p": "EC25",
+   "y": 1975,
+   "t": "1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "303177",
+   "b": "triumphadler",
+   "m": "88T (version-4)",
+   "k": "TRIUMPH 88 T",
+   "p": "88T (88 T)",
+   "y": 1975,
+   "t": "1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "309726",
+   "b": "triumphadler",
+   "m": "88T (version-5)",
+   "k": "TRIUMPH 88 T",
+   "p": "EC25",
+   "y": 1975,
+   "t": "1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "09272",
+   "b": "triumphadler",
+   "m": "88TS (version-1)",
+   "k": "ADLER 88T S",
+   "l": "EC 42",
+   "p": "EC42 (EC 42)",
+   "y": 1977,
+   "t": "~1977",
+   "f": "Pocket"
+  },
+  {
+   "id": "303700",
+   "b": "triumphadler",
+   "m": "88TS (version-2)",
+   "k": "TRIUMPH 88T S",
+   "p": "88TS (88T S)",
+   "y": 1977,
+   "t": "~1977",
+   "f": "Pocket"
+  },
+  {
+   "id": "306675",
+   "b": "triumphadler",
+   "m": "8S (version-1)",
+   "k": "ADLER 8 S",
+   "l": "EC 39",
+   "p": "EC39 (EC 39)",
+   "y": 1976,
+   "t": "1976",
+   "f": "Pocket"
+  },
+  {
+   "id": "09768",
+   "b": "triumphadler",
+   "m": "8S (version-2)",
+   "k": "TRIUMPH 8 S",
+   "l": "EC 39",
+   "p": "EC39 (EC 39)",
+   "y": 1976,
+   "t": "1976",
+   "f": "Pocket"
+  },
+  {
+   "id": "61385",
+   "b": "triumphadler",
+   "m": "912PD",
+   "k": "TA ROYAL, ELECTRONIC PRINTING CALCULATOR, TWO COLOR, 912 PD",
+   "p": "912PD (912PD)",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "64730",
+   "b": "triumphadler",
+   "m": "C1 (version-1)",
+   "k": "ADLER SOLAR C1",
+   "p": "C1",
+   "f": "Credit Card"
+  },
+  {
+   "id": "316042",
+   "b": "triumphadler",
+   "m": "C1 (version-2)",
+   "k": "TA, solar C1",
+   "p": "C1",
+   "f": "Credit Card"
+  },
+  {
+   "id": "36760",
+   "b": "triumphadler",
+   "m": "C2",
+   "k": "TA, SOLAR C2",
+   "p": "C2",
+   "f": "Pocket"
+  },
+  {
+   "id": "40446",
+   "b": "triumphadler",
+   "m": "C3",
+   "k": "TA, C3 solar",
+   "p": "C3",
+   "f": "Pocket"
+  },
+  {
+   "id": "33421",
+   "b": "triumphadler",
+   "m": "Concorde 1",
+   "k": "TA",
+   "p": "Concorde 1",
+   "y": 1986,
+   "t": "1986",
+   "f": "Pocket"
+  },
+  {
+   "id": "33422",
+   "b": "triumphadler",
+   "m": "Concorde 2",
+   "k": "TA",
+   "p": "Concorde 2",
+   "y": 1986,
+   "t": "1986",
+   "f": "Pocket"
+  },
+  {
+   "id": "33381",
+   "b": "triumphadler",
+   "m": "Concorde PD",
+   "k": "TA",
+   "p": "Concorde PD",
+   "y": 1987,
+   "t": "~1987",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "09365",
+   "b": "triumphadler",
+   "m": "D100 (version-1)",
+   "k": "ADLER D100",
+   "p": "D100",
+   "y": 1979,
+   "t": "1979",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "45698",
+   "b": "triumphadler",
+   "m": "D100 (version-2)",
+   "k": "TRIUMPH D100",
+   "p": "D100",
+   "y": 1979,
+   "t": "1979",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "47557",
+   "b": "triumphadler",
+   "m": "D122",
+   "k": "ADLER D 122",
+   "p": "D122",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "19658",
+   "b": "triumphadler",
+   "m": "DMP25",
+   "p": "CP100",
+   "f": "Desktop",
+   "g": [
+    "Typewriter"
+   ]
+  },
+  {
+   "id": "47015",
+   "b": "triumphadler",
+   "m": "DT60",
+   "k": "TA ROYAL DT60",
+   "p": "DT60",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "30257",
+   "b": "triumphadler",
+   "m": "ECP1414",
+   "k": "ADLER ECP1414",
+   "p": "ECP1414",
+   "y": 1972,
+   "t": "1972",
+   "f": "Desktop with Printer"
+  },
+  {
+   "id": "88922",
+   "b": "triumphadler",
+   "m": "J1000 Solar",
+   "k": "TA, J 1000 solar",
+   "p": "J1000solar ( J 1000 solar)",
+   "f": "Pocket"
+  },
+  {
+   "id": "85558",
+   "b": "triumphadler",
+   "m": "J1210 Solar",
+   "k": "J 1210 solar",
+   "p": "J1121solar ( J 1210 solar)",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "307020",
+   "b": "triumphadler",
+   "m": "J810 Solar",
+   "k": "J 810 solar",
+   "p": "J810solar ( J 810 solar)",
+   "f": "Pocket"
+  },
+  {
+   "id": "38505",
+   "b": "triumphadler",
+   "m": "L1019",
+   "p": "L1019",
+   "y": 1979,
+   "t": "~1979",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "88733",
+   "b": "triumphadler",
+   "m": "L1210 Solar (version-1)",
+   "k": "TA ADLER-ROYAL, L 1210 solar",
+   "l": "Modell: L-1210 Solar",
+   "p": "L1210solar (L 1210 solar)",
+   "y": 1986,
+   "t": "1986",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "16905",
+   "b": "triumphadler",
+   "m": "L1210 Solar (version-2)",
+   "k": "TA TRIUMPH-ADLER, L 1210 solar",
+   "p": "L1210solar (L 1210 solar)",
+   "y": 1986,
+   "t": "1986",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "303713",
+   "b": "triumphadler",
+   "m": "L1210 Solar (version-3)",
+   "k": "TA, L 1210 solar",
+   "p": "L1210solar (L 1210 solar)",
+   "y": 1986,
+   "t": "1986",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "70399",
+   "b": "triumphadler",
+   "m": "L1219 (version-1)",
+   "k": "ADLER L1219",
+   "p": "L1219",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "17108",
+   "b": "triumphadler",
+   "m": "L1219 (version-2)",
+   "k": "TRIUMPH L1219",
+   "p": "L1219",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "19691",
+   "b": "triumphadler",
+   "m": "L800 (version-1)",
+   "k": "TA, L800",
+   "p": "L800",
+   "f": "Pocket"
+  },
+  {
+   "id": "43872",
+   "b": "triumphadler",
+   "m": "L800 (version-2)",
+   "k": "L 800",
+   "p": "L800 (L 800)",
+   "f": "Pocket"
+  },
+  {
+   "id": "09273",
+   "b": "triumphadler",
+   "m": "L811 (version-1)",
+   "k": "ADLER L811",
+   "p": "L811",
+   "y": 1977,
+   "t": "1977",
+   "f": "Pocket"
+  },
+  {
+   "id": "43852",
+   "b": "triumphadler",
+   "m": "L811 (version-2)",
+   "k": "TRIUMPH L811",
+   "l": "EC60",
+   "p": "EC60",
+   "y": 1977,
+   "t": "1977",
+   "f": "Pocket"
+  },
+  {
+   "id": "41756",
+   "b": "triumphadler",
+   "m": "L812 (version-1)",
+   "k": "ADLER, L812",
+   "p": "L812",
+   "y": 1980,
+   "t": "~1980",
+   "f": "Pocket"
+  },
+  {
+   "id": "17207",
+   "b": "triumphadler",
+   "m": "L812 (version-2)",
+   "k": "TRIUMPH, L812",
+   "l": "EC63",
+   "p": "EC63",
+   "y": 1980,
+   "t": "~1980",
+   "f": "Pocket"
+  },
+  {
+   "id": "43873",
+   "b": "triumphadler",
+   "m": "L813",
+   "k": "ADLER L813",
+   "p": "L813",
+   "f": "Pocket"
+  },
+  {
+   "id": "18366",
+   "b": "triumphadler",
+   "m": "L814",
+   "k": "ADLER L814, AUTO POWER OFF",
+   "p": "L814",
+   "f": "Pocket"
+  },
+  {
+   "id": "47827",
+   "b": "triumphadler",
+   "m": "L815 (version-1)",
+   "k": "ADLER L815, AUTO POWER OFF, MEMORY LOCK",
+   "p": "L815",
+   "y": 1979,
+   "t": "~1979",
+   "f": "Pocket"
+  },
+  {
+   "id": "31139",
+   "b": "triumphadler",
+   "m": "L815 (version-2)",
+   "k": "ADLER L815",
+   "p": "L815",
+   "y": 1979,
+   "t": "1979",
+   "f": "Pocket"
+  },
+  {
+   "id": "13569",
+   "b": "triumphadler",
+   "m": "L815 (version-3)",
+   "k": "TRIUMPH L815, AUTO POWER OFF, MEMORY LOCK",
+   "p": "L815",
+   "y": 1979,
+   "t": "1979",
+   "f": "Pocket"
+  },
+  {
+   "id": "19692",
+   "b": "triumphadler",
+   "m": "L815 Solar",
+   "k": "TA",
+   "p": "L815Solar (L815 Solar)",
+   "f": "Pocket"
+  },
+  {
+   "id": "45536",
+   "b": "triumphadler",
+   "m": "L816 Solar",
+   "k": "TA",
+   "p": "L816Solar (L816 Solar)",
+   "f": "Pocket"
+  },
+  {
+   "id": "18365",
+   "b": "triumphadler",
+   "m": "L817",
+   "k": "TRIUMPH L817, AUTO POWER OFF, MEMORY LOCK",
+   "p": "L817",
+   "y": 1979,
+   "t": "~1979",
+   "f": "Pocket"
+  },
+  {
+   "id": "16183",
+   "b": "triumphadler",
+   "m": "L817 Solar (version-1)",
+   "k": "TA TRIUMPH-ADLER, L817 solar",
+   "l": "ELECTRONIC CALCULATOR",
+   "p": "L817Solar (L817 Solar)",
+   "y": 1999,
+   "t": "1999",
+   "f": "Pocket",
+   "g": [
+    "Foldover, Flip"
+   ]
+  },
+  {
+   "id": "316380",
+   "b": "triumphadler",
+   "m": "L817 Solar (version-2)",
+   "k": "dual power, TA TRIUMPH-ADLER, L817 solar",
+   "p": "L817Solar (L817 Solar)",
+   "y": 1999,
+   "t": "1999",
+   "f": "Pocket",
+   "g": [
+    "Foldover, Flip"
+   ]
+  },
+  {
+   "id": "311664",
+   "b": "triumphadler",
+   "m": "L818 (version-1)",
+   "k": "ADLER L818, AUTO POWER OFF, MEMORY LOCK",
+   "p": "L818",
+   "f": "Pocket"
+  },
+  {
+   "id": "14938",
+   "b": "triumphadler",
+   "m": "L818 (version-2)",
+   "k": "TRIUMPH L818",
+   "p": "L818",
+   "f": "Pocket"
+  },
+  {
+   "id": "38157",
+   "b": "triumphadler",
+   "m": "L819",
+   "p": "L819",
+   "y": 1980,
+   "t": "1980",
+   "f": "Pocket"
+  },
+  {
+   "id": "08801",
+   "b": "triumphadler",
+   "m": "Lady",
+   "l": "Type EC 20-L",
+   "p": "EC20L (EC 20-L)",
+   "y": 1975,
+   "t": "1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "16925",
+   "b": "triumphadler",
+   "m": "LC110",
+   "k": "ADLER LC110",
+   "p": "LC110",
+   "y": 1979,
+   "t": "1979",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "40371",
+   "b": "triumphadler",
+   "m": "LC80",
+   "k": "ADLER LC80, AUTO POWER OFF, MEMORY LOCK",
+   "p": "LC80 (LC 80)",
+   "y": 1980,
+   "t": "~1980",
+   "f": "Desktop with Display"
+  },
+  {
+   "id": "34856",
+   "b": "triumphadler",
+   "m": "LM10 (version-1)",
+   "k": "ADLER, MEMORY LOCK",
+   "p": "LM10",
+   "y": 1980,
+   "t": "~1980",
+   "f": "Pocket"
+  },
+  {
+   "id": "18735",
+   "b": "triumphadler",
+   "m": "LM10 (version-2)",
+   "k": "ADLER, NON VOLATILE MEMORY",
+   "p": "LM10",
+   "y": 1980,
+   "t": "~1980",
+   "f": "Pocket"
+  },
+  {
+   "id": "45537",
+   "b": "triumphadler",
+   "m": "LM10 (version-3)",
+   "k": "TRIUMPH, NON VOLATILE MEMORY",
+   "p": "LM10",
+   "y": 1980,
+   "t": "~1980",
+   "f": "Pocket"
+  },
+  {
+   "id": "89569",
+   "b": "triumphadler",
+   "m": "LM12 (version-1)",
+   "k": "ADLER LM12, AUTO POWER OFF, MEMORY LOCK",
+   "p": "LM12",
+   "f": "Pocket"
+  },
+  {
+   "id": "38697",
+   "b": "triumphadler",
+   "m": "LM12 (version-2)",
+   "k": "TRIUMPH LM12, AUTO POWER OFF, MEMORY LOCK",
+   "p": "LM12",
+   "f": "Pocket"
+  },
+  {
+   "id": "17955",
+   "b": "triumphadler",
+   "m": "LM8",
+   "k": "LM-8",
+   "p": "LM8 (LM-8)",
+   "y": 1978,
+   "t": "1978",
+   "f": "Credit Card"
+  },
+  {
+   "id": "44424",
+   "b": "triumphadler",
+   "m": "LS1002 (version-1)",
+   "k": "ADLER LS 1002",
+   "l": "EC 62",
+   "p": "EC62 (EC 62)",
+   "y": 1977,
+   "t": "1977",
+   "f": "Pocket"
+  },
+  {
+   "id": "09274",
+   "b": "triumphadler",
+   "m": "LS1002 (version-2)",
+   "k": "TRIUMPH LS 1002",
+   "l": "EC 62",
+   "p": "EC62 (EC 62)",
+   "y": 1977,
+   "t": "1977",
+   "f": "Pocket"
+  },
+  {
+   "id": "09363",
+   "b": "triumphadler",
+   "m": "LS822",
+   "k": "TRIUMPH LS 822",
+   "p": "LS822 (LS 822)",
+   "y": 1978,
+   "t": "1978",
+   "f": "Pocket"
+  },
+  {
+   "id": "41755",
+   "b": "triumphadler",
+   "m": "LS822A (version-1)",
+   "k": "ADLER LS822A",
+   "p": "LS822A",
+   "y": 1979,
+   "t": "~1979",
+   "f": "Pocket"
+  },
+  {
+   "id": "32510",
+   "b": "triumphadler",
+   "m": "LS822A (version-2)",
+   "k": "TRIUMPH LS 822A",
+   "l": "EC 64",
+   "p": "EC64 (EC 64)",
+   "y": 1979,
+   "t": "~1979",
+   "f": "Pocket"
+  },
+  {
+   "id": "35399",
+   "b": "triumphadler",
+   "m": "LS823 (version-1)",
+   "k": "ADLER LS 823",
+   "p": "LS823 (LS 823)",
+   "y": 1979,
+   "t": "1979",
+   "f": "Pocket"
+  },
+  {
+   "id": "09275",
+   "b": "triumphadler",
+   "m": "LS823 (version-2)",
+   "k": "TRIUMPH LS 823",
+   "p": "LS823 (LS 823)",
+   "y": 1979,
+   "t": "1979",
+   "f": "Pocket"
+  },
+  {
+   "id": "70783",
+   "b": "triumphadler",
+   "m": "LS825",
+   "k": "ADLER LS825, AUTO POWER OFF",
+   "p": "LS825",
+   "y": 1979,
+   "t": "~1979",
+   "f": "Pocket"
+  },
+  {
+   "id": "33886",
+   "b": "triumphadler",
+   "m": "LS826 (version-1)",
+   "k": "ADLER LS826",
+   "p": "LS826",
+   "y": 1979,
+   "t": "~1979",
+   "f": "Pocket"
+  },
+  {
+   "id": "40136",
+   "b": "triumphadler",
+   "m": "LS826 (version-2)",
+   "k": "TRIUMPH LS826, AUTO POWER OFF",
+   "p": "LS826",
+   "y": 1979,
+   "t": "~1979",
+   "f": "Pocket"
+  },
+  {
+   "id": "09276",
+   "b": "triumphadler",
+   "m": "LS828",
+   "k": "TRIUMPH LS828",
+   "p": "LS828",
+   "y": 1982,
+   "t": "1982",
+   "f": "Pocket"
+  },
+  {
+   "id": "15176",
+   "b": "triumphadler",
+   "m": "LT831 (version-1)",
+   "k": "ADLER LT 831",
+   "l": "EC 61",
+   "p": "EC61 (EC 61)",
+   "y": 1979,
+   "t": "1979",
+   "f": "Pocket",
+   "g": [
+    "Time"
+   ]
+  },
+  {
+   "id": "316130",
+   "b": "triumphadler",
+   "m": "LT831 (version-2)",
+   "k": "TRIUMPH LT 831",
+   "y": 1979,
+   "t": "1979",
+   "f": "Pocket",
+   "g": [
+    "Time"
+   ]
+  },
+  {
+   "id": "43871",
+   "b": "triumphadler",
+   "m": "LT9",
+   "k": "LT-9",
+   "p": "LT9 (LT-9)",
+   "y": 1980,
+   "t": "198?",
+   "f": "Credit Card",
+   "g": [
+    "Time"
+   ]
+  },
+  {
+   "id": "13335",
+   "b": "triumphadler",
+   "m": "PD1",
+   "k": "TRIUMPH PD1",
+   "p": "PD1",
+   "y": 1979,
+   "t": "1979",
+   "f": "Pocket"
+  },
+  {
+   "id": "09277",
+   "b": "triumphadler",
+   "m": "PD3",
+   "k": "ADLER PD-3",
+   "p": "PD3 (PD-3)",
+   "y": 1980,
+   "t": "198?",
+   "f": "Pocket"
+  },
+  {
+   "id": "45067",
+   "b": "triumphadler",
+   "m": "PD4 (version-1)",
+   "k": "ADLER PD4",
+   "p": "PD4",
+   "y": 1982,
+   "t": "~1982",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "12694",
+   "b": "triumphadler",
+   "m": "PD4 (version-2)",
+   "k": "TRIUMPH PD4",
+   "p": "PD4",
+   "y": 1982,
+   "t": "~1982",
+   "f": "Desktop with Display+Printer"
+  },
+  {
+   "id": "08289",
+   "b": "triumphadler",
+   "m": "S8",
+   "p": "EC39",
+   "f": "Pocket"
+  },
+  {
+   "id": "34022",
+   "b": "triumphadler",
+   "m": "Sir (version-1)",
+   "l": "Type EC 20-S",
+   "p": "EC20S (EC 20-S)",
+   "y": 1975,
+   "t": "~1975",
+   "f": "Pocket"
+  },
+  {
+   "id": "08802",
+   "b": "triumphadler",
+   "m": "Sir (version-2)",
+   "k": "EC20S",
+   "l": "Type EC 20-S",
+   "p": "EC20S (EC 20-S)",
+   "y": 1976,
+   "t": "1976",
+   "f": "Pocket"
+  },
+  {
+   "id": "08663",
+   "b": "triumphadler",
+   "m": "Sir SR",
+   "p": "SirSR (Sir SR)",
+   "y": 1976,
+   "t": "1976",
+   "f": "Pocket"
+  },
+  {
+   "id": "19701",
+   "b": "triumphadler",
+   "m": "Solar De Luxe",
+   "k": "TA TRIUMPH-ADLER, SOLAR DE LUXE",
+   "p": "SOLARDELUXE (SOLAR DE LUXE)",
+   "y": 1980,
+   "t": "~1980",
+   "f": "Pocket"
+  },
+  {
+   "id": "85559",
+   "b": "triumphadler",
+   "m": "Solar Mini (version-1)",
+   "k": "ADLER, SOLAR-MINI",
+   "p": "SOLARMINI (SOLAR-MINI)",
+   "y": 1979,
+   "t": "~1979",
+   "f": "Pocket",
+   "g": [
+    "Foldover, Flip",
+    "Solar: First generation"
+   ]
+  },
+  {
+   "id": "310224",
+   "b": "triumphadler",
+   "m": "Solar Mini (version-2)",
+   "k": "TRIUMPH, SOLAR-MINI",
+   "p": "SOLARMINI (SOLAR-MINI)",
+   "y": 1979,
+   "t": "~1979",
+   "f": "Pocket",
+   "g": [
+    "Foldover, Flip",
+    "Solar: First generation"
+   ]
+  },
+  {
+   "id": "38159",
+   "b": "triumphadler",
+   "m": "Solar Mini L",
+   "k": "SOLAR-MINI L",
+   "p": "SOLARMINIL (SOLAR-MINI L)",
+   "f": "Pocket"
+  },
+  {
+   "id": "31676",
+   "b": "triumphadler",
+   "m": "TP12",
+   "k": "TRIUMPH, TP12",
+   "l": "Type CP52",
+   "p": "CP52",
+   "y": 1980,
+   "t": "~1980",
+   "f": "Desktop with Printer"
+  },
+  {
    "id": "m-curta-1",
    "b": "curta",
    "m": "Type I",
@@ -59938,6 +62924,139 @@
     "Pocket",
     "Hand-cranked"
    ]
+  },
+  {
+   "id": "m-casio-fc-100v",
+   "b": "casio",
+   "m": "FC-100V"
+  },
+  {
+   "id": "m-casio-fx-350cw",
+   "b": "casio",
+   "m": "fx-350CW"
+  },
+  {
+   "id": "m-casio-fx-570cw",
+   "b": "casio",
+   "m": "fx-570CW"
+  },
+  {
+   "id": "m-casio-fx-570ex",
+   "b": "casio",
+   "m": "fx-570EX"
+  },
+  {
+   "id": "m-casio-fx-7400giii",
+   "b": "casio",
+   "m": "fx-7400GIII"
+  },
+  {
+   "id": "m-casio-fx-82cw",
+   "b": "casio",
+   "m": "fx-82CW"
+  },
+  {
+   "id": "m-casio-fx-9750gii",
+   "b": "casio",
+   "m": "fx-9750GII"
+  },
+  {
+   "id": "m-casio-fx-9860giii",
+   "b": "casio",
+   "m": "fx-9860GIII"
+  },
+  {
+   "id": "m-casio-fx-991cw",
+   "b": "casio",
+   "m": "fx-991CW"
+  },
+  {
+   "id": "m-casio-fx-991ex",
+   "b": "casio",
+   "m": "fx-991EX"
+  },
+  {
+   "id": "m-casio-fx-cg100",
+   "b": "casio",
+   "m": "fx-CG100"
+  },
+  {
+   "id": "m-casio-fx-cg50",
+   "b": "casio",
+   "m": "fx-CG50"
+  },
+  {
+   "id": "m-hp-30s",
+   "b": "hp",
+   "m": "30S",
+   "k": "HP-30S",
+   "y": 2000,
+   "t": "2000"
+  },
+  {
+   "id": "m-hp-39g",
+   "b": "hp",
+   "m": "39G",
+   "k": "HP-39G",
+   "y": 2000,
+   "t": "2000"
+  },
+  {
+   "id": "m-hp-40g",
+   "b": "hp",
+   "m": "40G",
+   "k": "HP-40G",
+   "y": 2000,
+   "t": "2000"
+  },
+  {
+   "id": "m-hp-49g",
+   "b": "hp",
+   "m": "49G",
+   "k": "HP-49G",
+   "y": 1999,
+   "t": "1999"
+  },
+  {
+   "id": "m-hp-6s-solar",
+   "b": "hp",
+   "m": "6S Solar",
+   "k": "HP-6S Solar",
+   "y": 1999,
+   "t": "1999"
+  },
+  {
+   "id": "m-sharp-el-531wh",
+   "b": "sharp",
+   "m": "EL-531WH"
+  },
+  {
+   "id": "m-sharp-el-w211g",
+   "b": "sharp",
+   "m": "EL-W211G"
+  },
+  {
+   "id": "m-ti-collegiate",
+   "b": "ti",
+   "m": "Collegiate"
+  },
+  {
+   "id": "m-ti-2200-ii-checkwriter",
+   "b": "ti",
+   "m": "2200 II Checkwriter",
+   "k": "TI-2200 II Checkwriter"
+  },
+  {
+   "id": "m-ti-5015",
+   "b": "ti",
+   "m": "5015",
+   "k": "TI-5015"
+  },
+  {
+   "id": "m-ti-ec3-plus",
+   "b": "ti",
+   "m": "EC3+",
+   "k": "TI-EC3+"
   },
   {
    "id": "m-canon-f-766s",

@@ -3,12 +3,12 @@
 ## CALCUSEUM listing
 
 - **Source:** CALCUSEUM, Vintage Electronic Calculators, <https://www.calcuseum.com>. The listing pages per letter are at `https://www.calcuseum.com/LISTINGS/CALCUSEUM_Listing_<LETTER>_Calcs.htm`.
-- **Pages used:** C (Canon, Casio), H (HP), S (Sharp, Sinclair) and T (Texas Instruments).
+- **Pages used:** C (Canon, Casio), H (HP), S (Sharp, Sinclair) and T (Texas Instruments, Triumph-Adler).
 - **Retrieved:** 2026-12-24. The URLs and SHA-256 checksums are in [data/source-manifest.json](data/source-manifest.json). The downloaded pages are not committed.
 - **Fields used per row:** the model title, "Also Known As", the label on the back, the product number, the year of introduction, the classification, and the numeric identifier from the link to the model's calcuseum page.
-- **Selection:** the listing prefixes `CANON`, `CASIO`, `HP_calcs`, `SHARP`, `SINCLAIR` and `TEXAS INSTRUMENTS`. Excluded are `CASIO_watches`, `HP_watches`, `SINCLAIR_watches`, `TEXAS INSTRUMENTS_pacs` (plug-in modules) and `CANON_perips` (peripherals). Rebadged models sold under other brand names stay under those brands and are not included.
-- **Result:** 5,587 models from calcuseum. With the 2 hand-added Curta entries and the 330 entries from the collector list (see below), the app's catalogue has 5,919. The counts per brand and any year that could not be parsed are in [data/catalogue-report.json](data/catalogue-report.json).
-- **Years:** shown as calcuseum writes them (for example `~1975`, `sep-1965`, `197?`). For sorting and the decade filter, `197?` counts as 1970. Years later than the year after the retrieval date are treated as unknown, so the same pinned input always gives the same catalogue. 1,717 models have no year.
+- **Selection:** the listing prefixes `CANON`, `CASIO`, `HP_calcs`, `SHARP`, `SINCLAIR`, `TEXAS INSTRUMENTS` and `TRIUMPH-ADLER`. Calcuseum lists the Adler, Triumph and Triumph-Adler badges under that one prefix, with one row per badge and the badge in "Also Known As" (`ADLER 108 T`, `TRIUMPH 108 T`), so the app has them as one brand, Triumph-Adler, that searches for "adler" and "triumph" also find (added 2026-12-29 at the owner's request). Excluded are `CASIO_watches`, `HP_watches`, `SINCLAIR_watches`, `TEXAS INSTRUMENTS_pacs` (plug-in modules) and `CANON_perips` (peripherals). Rebadged models sold under other brand names stay under those brands and are not included.
+- **Result:** 5,888 models from calcuseum (301 of them Triumph-Adler). With the 25 hand-added entries and the 330 entries from the collector list (see below), the app's catalogue has 6,243. The counts per brand and any year that could not be parsed are in [data/catalogue-report.json](data/catalogue-report.json).
+- **Years:** shown as calcuseum writes them (for example `~1975`, `sep-1965`, `197?`). For sorting and the decade filter, `197?` counts as 1970. Years later than the year after the retrieval date are treated as unknown, so the same pinned input always gives the same catalogue. 1,790 calcuseum models have no year.
 - **Spelling:** model names are kept exactly as in the listing, including calcuseum's version suffixes such as `(version-2)` and spellings such as `FX92 Collége`.
 
 ### Terms of use
@@ -38,12 +38,21 @@ The generator stops on an identifier that disappears without one of these. Two r
 
 ## Hand-added entries
 
-[data/manual-entries.json](data/manual-entries.json) holds models that calcuseum does not list, because calcuseum covers electronic calculators:
+[data/manual-entries.json](data/manual-entries.json) holds models that neither calcuseum nor the collector list has. The Curta is there because calcuseum covers electronic calculators:
 
 | ID | Model | Year of introduction | Source |
 | --- | --- | --- | --- |
 | `m-curta-1` | Curta Type I (model `Type I`, brand Curta) | 1948 | <https://en.wikipedia.org/wiki/Curta> |
 | `m-curta-2` | Curta Type II (model `Type II`, brand Curta) | 1954 | <https://en.wikipedia.org/wiki/Curta> |
+
+The other 23 entries come from a consolidated model list the owner compared with the catalogue on 2026-12-29 (5,122 models of Adler, Canon, Casio, HP, Sharp, Texas Instruments, Triumph and Triumph-Adler, compiled from calcuseum, calculator.org, datamath.org, vcalc.net, the manufacturers' product pages and other collector sites). The owner chose the models of brands the catalogue has that the catalogue did not list and that the list gives **at least two sources** for: 25 models, of which 2 turned out to be listed already under another name (Casio PRO fx-1 is calcuseum's `FX1 Pro`; TI-3100 Pocket Dialer is `3100`, "POCKET DIALER"). The list itself is not in the repository; each entry's `src` names its sources.
+
+- **Casio:** FC-100V, fx-350CW, fx-570CW, fx-570EX, fx-7400GIII, fx-82CW, fx-9750GII, fx-9860GIII, fx-991CW, fx-991EX, fx-CG100, fx-CG50 (casio.com, edu.casio.com, calculator.org).
+- **HP:** 30S, 39G and 40G (2000), 49G and 6S Solar (1999) (introduction dates from vcalc.net; also calculator.org).
+- **Sharp:** EL-531WH, EL-W211G (global.sharp, sharp-calculators.com, calculator.org).
+- **Texas Instruments:** Collegiate, 2200 II Checkwriter, 5015, EC3+ (datamath.org, calculator.org; calcuseum for the 5015, which is not in the pinned listing of 2026-12-24).
+
+Years are only given where a source states the year of introduction (the five HP models). The list's other years for these models are datamath's year for a variant, not confirmed as the introduction year, so they are left out. As with the collector list, `HP-` and `TI-` before a number are left out of model names and kept as "also known as".
 
 Add further entries in the same format, with an `m-` identifier, and run `scripts/generate-catalogue.py`.
 
@@ -68,8 +77,8 @@ The same publication caveat as for calcuseum applies: these sites state no licen
 
 ## Coverage gaps
 
-Calcuseum focuses on vintage and classic electronic calculators. It lists 120 HP models, and many recent models are missing (for example the Casio fx-CG50 and HP Prime; the TI-84 Plus CE and TI-Nspire were added from the collector list). Recent models could be added from the manufacturers' own product lists as hand-added entries, if needed.
+Calcuseum focuses on vintage and classic electronic calculators. It lists 120 HP models, and many recent models are missing (for example the HP Prime; the TI-84 Plus CE and TI-Nspire were added from the collector list, the Casio fx-CG50 and fx-991CW by hand). Recent models could be added from the manufacturers' own product lists as hand-added entries, if needed.
 
 ## Trademarks
 
-Casio, Texas Instruments, HP, Sharp, Canon, Sinclair, Curta, Commodore, Friden, Singer, Monroe, Philips, Radio Shack, Remington, Sperry, Victor and Wang are trademarks of their owners. This project is not affiliated with them, with calcuseum.com or with the other sites named here.
+Casio, Texas Instruments, HP, Sharp, Canon, Sinclair, Triumph-Adler, Adler, Triumph, Curta, Commodore, Friden, Singer, Monroe, Philips, Radio Shack, Remington, Sperry, Victor and Wang are trademarks of their owners. This project is not affiliated with them, with calcuseum.com or with the other sites named here.

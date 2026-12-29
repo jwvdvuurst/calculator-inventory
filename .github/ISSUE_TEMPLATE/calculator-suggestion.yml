@@ -1,0 +1,27 @@
+name: Catalogue suggestion
+description: Calculators that are missing from the catalogue. The app fills this in (Manage and back up → Suggest for the catalogue).
+title: "Catalogue suggestion: "
+labels: ["catalogue-suggestion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. The maintainer checks each calculator before it goes into a new version of the catalogue.
+        Please check the list below before you submit. Everything in this form becomes visible to everyone with access to this repository.
+  # The app fills in this field through the address (?calculators=...): keep the id "calculators", as in Suggest.FIELD in index.html.
+  - type: textarea
+    id: calculators
+    attributes:
+      label: Calculators
+      description: "One per line: brand | model | year | type. Year and type may be empty."
+      placeholder: "Casio | fx-9750GIII | 2020 | Graphing"
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources (optional)
+      description: Where you found these calculators, for example a manufacturer's page, a collector's site or the calculator itself. It helps the maintainer check them.
+    validations:
+      required: false

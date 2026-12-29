@@ -4,6 +4,52 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-29: suggest added calculators for the catalogue
+
+Manage → ‘Suggest for the catalogue’ lists the calculators the user added, with tick boxes. ‘Open on GitHub’ opens the repository's new issue form [.github/ISSUE_TEMPLATE/calculator-suggestion.yml](../.github/ISSUE_TEMPLATE/calculator-suggestion.yml), filled in through the address (title, and one line per calculator: brand | model | year | type); ‘Copy as text’ copies the same lines. The app makes no request: the user submits the form on GitHub.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Data, static and generator tests | 36/36 (1 new: form file name, field id, label and address match the app) | pass |
+| Browser tests | 83/83 (1 new: lines and title in the address, no notes, prices or marks in it, unticking, copy, ticks kept across other changes, too long gives no link) | pass |
+
+Not verified: that GitHub fills in the form from the address (the app follows GitHub's documented `?template=…&<field id>=…` query parameters, untested against github.com); that the `catalogue-suggestion` label exists in the repository (GitHub leaves out a template label that does not exist); the link in the app installed on Android, where it goes through an Android intent; the 6,000-character limit against GitHub's own limit.
+
+## Change of 2026-12-29: Triumph-Adler and 23 multi-source models
+
+Triumph-Adler (the `TRIUMPH-ADLER` prefix of the pinned calcuseum T page, 301 models, Adler and Triumph badges included) is a new brand, and 23 models with at least two sources from the owner's consolidated model list are hand-added entries. See [DATA-SOURCES.md](../DATA-SOURCES.md).
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Catalogue generation | 6,243 calculators (triumphadler 301; casio 2,070, hp 135, sharp 1,760, ti 879); refresh: 324 added, 0 removed, 0 renamed | pass |
+| Data, static and generator tests | 35/35 (2 new: Triumph-Adler from calcuseum, the hand-added entries) | pass |
+| Browser tests | 82/82 (1 new: badge search and the new models); the add-from-search test now uses the fx-9750GIII, because the fx-9750GII is in the catalogue | pass |
+
+Not verified: whether the 23 models' sources are right beyond agreeing with each other; whether the 7 models the list credits to calcuseum but the pinned listing lacks (including the TI-5015) are on calcuseum now; the licences of calculator.org, datamath.org and vcalc.net (none stated, as for calcuseum).
+
+## Change of 2026-12-29: low findings L1 and L4 to L7 of the storage safeguards review
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Data, static and generator tests | 33/33 | pass |
+| Browser tests | 81/81 (5 new, one per finding) | pass |
+| New tests fail on the code before the fixes | All 5 fail with the `index.html` of `263697e` and pass with the fix | pass |
+| Generator output | Run after the change; a second run leaves `index.html` and `sw.js` unchanged | pass |
+| Independent or adversarial review of this change | not done | not-run |
+| The new messages on the owner's phone | not reported yet | not-run |
+
+Fixes:
+
+- **L1.** `save()` checks the replayed result against the size and count limits (the same rule as before a change: past a limit is refused unless it is no larger than the confirmed stored data). If this window's unsaved changes, on top of another window's, would go past a limit, they are dropped with a message and the window shows what is stored. A restore of a removed collection is not checked.
+- **L4.** The saved copy that holds the data saving is off for cannot be deleted while saving is off; a message says why instead of the copy being made again.
+- **L5.** A write by another window lifts the pre-update lock only when what is stored no longer needs the copy. Otherwise the lock and its message stay, and the download offers the newly stored data. A later save that makes the copy removes the message.
+- **L6.** *Leave it empty* and *Restore it* first look at storage: when another window already restored the same collection, they say so (no confirmation, nothing left empty). When it stored a different one, *Leave it empty* shows the existing choice to download this collection or show the stored one.
+- **L7.** After writing a copy, the window counts the copies of that kind again. The order of the keys decides: a copy past the cap of 3, or equal to a copy under an earlier key, is taken back by the window that made it. No window deletes another's copy. A key that sorts before existing copies (the device clock was set back) can still leave 4 copies; no data is at risk.
+
+New tests: a change that fits this window but not on top of another window's write (refused, stored data unchanged, a shrinking change still saved); deleting the protected copy under the *cleared* lock; another window's write in the old format under the pre-update lock, then room for the copy; *Leave it empty* and *Restore it* after another window restored; without Web Locks, a simultaneous copy past the cap and an equal simultaneous copy.
+
+Not verified: the messages on the phone; a real two-window race without Web Locks (simulated by writing another window's copy inside `setItem`).
+
 ## Change of 2026-12-28: catalogue refresh with owner approval, refresh report and renamed identifiers
 
 Follows the ai-hub skill `pinned-catalogue-sourcing` (ai-hub `082d495`): items 10 to 12 of the review.
@@ -81,10 +127,10 @@ Review findings:
 | M1 | medium | Changes made while the removed collection was shown were in no copy, and *Leave it empty* dropped them | fixed: the copy is updated with each change; test added |
 | M2 | medium | Under that lock, the export warned that the backup was incomplete | fixed: no warning under that lock; test added |
 | M3 | medium | A restore dropped outside `restoreCleared` gave no message | fixed: `save()` reports it |
-| L1 | low | `save()` replays on freshly read data and does not re-check the size, so two windows can take the collection past the limit | open: documented; the export check marks such a backup too large |
+| L1 | low | `save()` replays on freshly read data and does not re-check the size, so two windows can take the collection past the limit | fixed 2026-12-29: `save()` checks the replayed result; test added |
 | L2 | low | A failed overwrite of the pre-update copy removes the older copy under the same key | open: only after a storage downgrade |
 | L3 | low | The pre-update copy went after 3 quick reloads | fixed: counted on 3 different days; test updated |
-| L4 to L7 | low | Deleting the matching copy under the lock re-creates it; a write lifts the pre-update lock until the next save; *Leave it empty* wording when another window restored; the copy cap is not atomic across windows without Web Locks | open: no data at risk |
+| L4 to L7 | low | Deleting the matching copy under the lock re-creates it; a write lifts the pre-update lock until the next save; *Leave it empty* wording when another window restored; the copy cap is not atomic across windows without Web Locks | fixed 2026-12-29; tests added |
 
 Not verified: the messages and the Manage, Saved copies list on the phone; Chrome's real quota on the phone (it may differ from the desktop build); the re-review of the fixes by the reviewer.
 
@@ -249,7 +295,7 @@ These have **not** been tested. They need the Android phone.
 
 Use the phone that will run the app, in Chrome (not Incognito), with the app at its final web address.
 
-1. Open the address. Check that the title is "Calculator Collection" and the counters show 0 owned, 0 wishlist and 5,919 in the catalogue.
+1. Open the address. Check that the title is "Calculator Collection" and the counters show 0 owned, 0 wishlist and 6,243 in the catalogue.
 2. Search `HP 41`, `fx-82`, `ti 30` and `curta`. The first result should be HP 41C (or 41CV), Casio FX82, TI 30 and a Curta.
 3. Tap **Owned** on two models and **Wish** on Curta Type II. Check the counters.
 4. Open Chrome's menu → **Install app**. Check the icon and the name "Calculators" on the home screen. Open the app from the icon: it should show the same marks.

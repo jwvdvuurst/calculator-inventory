@@ -1,5 +1,5 @@
 {
-  "note": "Models that are not in the calcuseum listings (which cover electronic calculators). Year is the year of introduction, as in calcuseum.",
+  "note": "Owner-maintained models that the calcuseum listings and the collector list do not have: the Curta (mechanical), and models with at least two sources from the consolidated model list of 2026-12-29 (see DATA-SOURCES.md). Year (y, t) is the year of introduction, as in calcuseum; it is left out when no source gives one.",
   "entries": [
     {
       "id": "m-curta-1",
@@ -9,7 +9,10 @@
       "y": 1948,
       "t": "1948",
       "f": "Mechanical",
-      "g": ["Pocket", "Hand-cranked"],
+      "g": [
+        "Pocket",
+        "Hand-cranked"
+      ],
       "src": "https://en.wikipedia.org/wiki/Curta"
     },
     {
@@ -20,8 +23,167 @@
       "y": 1954,
       "t": "1954",
       "f": "Mechanical",
-      "g": ["Pocket", "Hand-cranked"],
+      "g": [
+        "Pocket",
+        "Hand-cranked"
+      ],
       "src": "https://en.wikipedia.org/wiki/Curta"
+    },
+    {
+      "id": "m-casio-fc-100v",
+      "b": "casio",
+      "m": "FC-100V",
+      "src": "https://www.calculator.org/manufacturers/Casio.html; https://www.casio.com/intl/scientific-calculators/"
+    },
+    {
+      "id": "m-casio-fx-350cw",
+      "b": "casio",
+      "m": "fx-350CW",
+      "src": "https://edu.casio.com/intl/calculators/scientific/; https://www.casio.com/intl/scientific-calculators/"
+    },
+    {
+      "id": "m-casio-fx-570cw",
+      "b": "casio",
+      "m": "fx-570CW",
+      "src": "https://edu.casio.com/intl/calculators/scientific/; https://www.casio.com/intl/scientific-calculators/"
+    },
+    {
+      "id": "m-casio-fx-570ex",
+      "b": "casio",
+      "m": "fx-570EX",
+      "src": "https://edu.casio.com/intl/calculators/scientific/; https://www.calculator.org/manufacturers/Casio.html"
+    },
+    {
+      "id": "m-casio-fx-7400giii",
+      "b": "casio",
+      "m": "fx-7400GIII",
+      "src": "https://www.calculator.org/manufacturers/Casio.html; https://www.casio.com/intl/scientific-calculators/"
+    },
+    {
+      "id": "m-casio-fx-82cw",
+      "b": "casio",
+      "m": "fx-82CW",
+      "src": "https://edu.casio.com/intl/calculators/scientific/; https://www.casio.com/intl/scientific-calculators/"
+    },
+    {
+      "id": "m-casio-fx-9750gii",
+      "b": "casio",
+      "m": "fx-9750GII",
+      "src": "https://www.calculator.org/manufacturers/Casio.html; https://www.casio.com/intl/scientific-calculators/"
+    },
+    {
+      "id": "m-casio-fx-9860giii",
+      "b": "casio",
+      "m": "fx-9860GIII",
+      "src": "https://www.calculator.org/manufacturers/Casio.html; https://www.casio.com/intl/scientific-calculators/"
+    },
+    {
+      "id": "m-casio-fx-991cw",
+      "b": "casio",
+      "m": "fx-991CW",
+      "src": "https://edu.casio.com/intl/calculators/scientific/; https://www.calculator.org/manufacturers/Casio.html; https://www.casio.com/intl/scientific-calculators/"
+    },
+    {
+      "id": "m-casio-fx-991ex",
+      "b": "casio",
+      "m": "fx-991EX",
+      "src": "https://edu.casio.com/intl/calculators/scientific/; https://www.calculator.org/manufacturers/Casio.html"
+    },
+    {
+      "id": "m-casio-fx-cg100",
+      "b": "casio",
+      "m": "fx-CG100",
+      "src": "https://www.calculator.org/manufacturers/Casio.html; https://www.casio.com/intl/scientific-calculators/"
+    },
+    {
+      "id": "m-casio-fx-cg50",
+      "b": "casio",
+      "m": "fx-CG50",
+      "src": "https://www.calculator.org/manufacturers/Casio.html; https://www.casio.com/intl/scientific-calculators/"
+    },
+    {
+      "id": "m-hp-30s",
+      "b": "hp",
+      "m": "30S",
+      "k": "HP-30S",
+      "y": 2000,
+      "t": "2000",
+      "src": "https://vcalc.net/hp-date.htm; https://www.calculator.org/manufacturers/Hewlett-Packard.html"
+    },
+    {
+      "id": "m-hp-39g",
+      "b": "hp",
+      "m": "39G",
+      "k": "HP-39G",
+      "y": 2000,
+      "t": "2000",
+      "src": "https://vcalc.net/hp-date.htm; https://www.calculator.org/manufacturers/Hewlett-Packard.html"
+    },
+    {
+      "id": "m-hp-40g",
+      "b": "hp",
+      "m": "40G",
+      "k": "HP-40G",
+      "y": 2000,
+      "t": "2000",
+      "src": "https://vcalc.net/hp-date.htm; https://www.calculator.org/manufacturers/Hewlett-Packard.html"
+    },
+    {
+      "id": "m-hp-49g",
+      "b": "hp",
+      "m": "49G",
+      "k": "HP-49G",
+      "y": 1999,
+      "t": "1999",
+      "src": "https://vcalc.net/hp-date.htm; https://www.calculator.org/manufacturers/Hewlett-Packard.html"
+    },
+    {
+      "id": "m-hp-6s-solar",
+      "b": "hp",
+      "m": "6S Solar",
+      "k": "HP-6S Solar",
+      "y": 1999,
+      "t": "1999",
+      "src": "https://vcalc.net/hp-date.htm; https://www.calculator.org/manufacturers/Hewlett-Packard.html"
+    },
+    {
+      "id": "m-sharp-el-531wh",
+      "b": "sharp",
+      "m": "EL-531WH",
+      "src": "https://global.sharp/products/calculators/sc_calculator/index.html; https://www.calculator.org/manufacturers/Sharp.html"
+    },
+    {
+      "id": "m-sharp-el-w211g",
+      "b": "sharp",
+      "m": "EL-W211G",
+      "src": "https://www.calculator.org/manufacturers/Sharp.html; https://www.sharp-calculators.com/pocket-calculators/"
+    },
+    {
+      "id": "m-ti-collegiate",
+      "b": "ti",
+      "m": "Collegiate",
+      "src": "https://www.calculator.org/manufacturers/Texas_Instruments.html; https://www.datamath.org/Alphabetical.htm"
+    },
+    {
+      "id": "m-ti-2200-ii-checkwriter",
+      "b": "ti",
+      "m": "2200 II Checkwriter",
+      "k": "TI-2200 II Checkwriter",
+      "src": "https://www.calculator.org/manufacturers/Texas_Instruments.html; https://www.datamath.org/Alphabetical.htm"
+    },
+    {
+      "id": "m-ti-5015",
+      "b": "ti",
+      "m": "5015",
+      "k": "TI-5015",
+      "src": "https://www.calcuseum.com/LISTINGS/CALCUSEUM_Listing_T_Calcs.htm; https://www.datamath.org/Alphabetical.htm"
+    },
+    {
+      "id": "m-ti-ec3-plus",
+      "b": "ti",
+      "m": "EC3+",
+      "k": "TI-EC3+",
+      "src": "https://www.calculator.org/manufacturers/Texas_Instruments.html; https://www.datamath.org/Alphabetical.htm"
     }
   ]
 }

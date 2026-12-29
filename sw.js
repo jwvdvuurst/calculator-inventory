@@ -3,7 +3,7 @@
 // also stamped into index.html; a new value makes installed apps download the new version and drop
 // the old cache.
 "use strict";
-const VERSION = "7f169f9568390203";
+const VERSION = "0014ce36002807af";
 // The scope (for example https://user.github.io/repo/) is part of the cache name, so two copies of
 // this app on one origin never delete each other's cache.
 const PREFIX = "calcinv-" + self.registration.scope + "-";

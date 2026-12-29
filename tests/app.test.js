@@ -158,6 +158,75 @@ test("marketplace search text drops version suffixes and prefixes TI numbers", a
     await context.close();
 });
 
+test("Triumph-Adler is one brand, found by its Adler and Triumph badges; multi-source models are searchable", async () => {
+    const { context, page, problems } = await open();
+    for (const text of ["adler 108t", "triumph 108 t", "triumph-adler 108T"]) {
+        await search(page, text);
+        const ids = await shownIds(page);
+        assert.ok(ids.length >= 2, text);
+        assert.ok(await page.evaluate((list) => list.every((i) => window.CALCINV.state().catalogue.byId.get(i).brand === "triumphadler"), ids.slice(0, 2)), text);
+    }
+    assert.ok((await page.$$eval("#brand option", (os) => os.map((o) => o.textContent))).some((x) => x.startsWith("Triumph-Adler")));
+    await search(page, "fx-cg50");
+    assert.equal(await firstTitle(page), "Casio fx-CG50");
+    await search(page, "hp 49g");
+    assert.deepEqual((await shownIds(page)).slice(0, 2).sort(), ["314634", "m-hp-49g"]);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("suggest for the catalogue: a GitHub form link with only brand, model, year and type of the ticked calculators", async () => {
+    const { context, page, problems } = await open();
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseUrl });
+    assert.match(await page.textContent("#suggest-status"), /not added any calculators/);
+    assert.equal(await page.isHidden("#suggest-actions"), true);
+    await page.click("#add-custom");
+    await page.fill("#d-note", "secret note");
+    await page.fill("#d-price", "12.50");
+    await addCustom(page, { brand: "Commodore", model: "SR4148", year: "1976", type: "Pocket" }, "owned");
+    await settle(page);
+    await page.click("#add-custom");
+    await addCustom(page, { brand: "Casio", model: "fx-1|2" }, "wish");
+    await settle(page);
+    assert.deepEqual(await page.$$eval("#suggest-list label", (ls) => ls.map((l) => l.textContent)),
+        ["Casio fx-1|2", "Commodore SR4148 (1976) · Pocket"]);
+    const href = async () => page.getAttribute("#suggest-open a", "href");
+    let url = new URL(await href());
+    assert.equal(url.origin + url.pathname, "https://github.com/jwvdvuurst/calculator-inventory/issues/new");
+    assert.equal(url.searchParams.get("template"), "calculator-suggestion.yml");
+    assert.equal(url.searchParams.get("title"), "Catalogue suggestion: 2 calculators");
+    assert.equal(url.searchParams.get("calculators"), "Casio | fx-1/2 |  | \nCommodore | SR4148 | 1976 | Pocket");
+    assert.ok(!/secret|12\.5|owned|wish/i.test(decodeURIComponent(url.search)), url.search); // no personal details, no marks
+    assert.equal(await page.getAttribute("#suggest-open a", "target"), "_blank");
+    // Untick one: the link has only the other.
+    await page.uncheck("#suggest-list input >> nth=0");
+    url = new URL(await href());
+    assert.equal(url.searchParams.get("title"), "Catalogue suggestion: Commodore SR4148");
+    assert.equal(url.searchParams.get("calculators"), "Commodore | SR4148 | 1976 | Pocket");
+    await page.click("#suggest-copy");
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "Commodore | SR4148 | 1976 | Pocket");
+    assert.match(await page.textContent("#suggest-status"), /1 calculator copied/);
+    // The tick stays when other things change; none ticked: no link, no copy.
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    assert.equal(await page.isChecked("#suggest-list input >> nth=0"), false);
+    await page.uncheck("#suggest-list input >> nth=1");
+    assert.equal(await page.locator("#suggest-open a").count(), 0);
+    assert.match(await page.textContent("#suggest-status"), /Tick at least one/);
+    assert.equal(await page.isDisabled("#suggest-copy"), true);
+    // Too long for one address: no link, a message instead.
+    const lengths = await page.evaluate(() => {
+        const S = window.CALCINV.Suggest;
+        const many = Array.from({ length: 200 }, (_, i) => ({ brandName: "Brand", model: "Model number " + i, year: 1980, form: "Pocket", title: "x" }));
+        return { many: S.url(many), few: S.url(many.slice(0, 3)).length };
+    });
+    assert.equal(lengths.many, null);
+    assert.ok(lengths.few < 6000);
+    await assertClean(problems);
+    await context.close();
+});
+
 test("persists after reload and in a new page", async () => {
     const { context, page } = await open();
     await search(page, "curta");
@@ -671,18 +740,18 @@ test("add a missing calculator: saved, listed, searchable, filterable, marked an
 
 test("an empty search offers to add the calculator, prefilled from the search; a known brand joins its models", async () => {
     const { context, page, problems } = await open();
-    await search(page, "casio fx-9750GII");
+    await search(page, "casio fx-9750GIII");
     await page.waitForSelector("#empty:not([hidden])");
     await page.click("#add-from-search");
     await page.waitForSelector("#custom-dialog[open]");
     assert.equal(await page.inputValue("#custom-brand"), "Casio");
-    assert.equal(await page.inputValue("#custom-model"), "fx-9750GII");
+    assert.equal(await page.inputValue("#custom-model"), "fx-9750GIII");
     assert.equal(await page.evaluate(() => document.activeElement.id), "custom-model");
     await addCustom(page, {}, "wish");
     await settle(page);
     const data = await stored(page);
     const [id] = Object.keys(data.custom);
-    assert.deepEqual(data.custom[id], { b: "Casio", m: "fx-9750GII" });
+    assert.deepEqual(data.custom[id], { b: "Casio", m: "fx-9750GIII" });
     assert.deepEqual(data.items, { [id]: "wish" });
     assert.equal(await page.evaluate((i) => window.CALCINV.state().catalogue.byId.get(i).brand, id), "casio");
     await search(page, "");
@@ -1739,6 +1808,158 @@ test("changes made while a removed collection is shown are kept in its copy; exp
     assert.deepEqual(JSON.parse(await raw(page, copies[0])).items, { "m-curta-1": "owned", "m-curta-2": "wish" });
     await assertClean(problems);
     await context.close();
+});
+
+// Low findings L1 and L4 to L7 of that review -------------------------------------------------------------------
+
+test("L1: a change that fits here but not on top of another window's change is not saved, and says why", async () => {
+    const { context, page, problems } = await open();
+    const limits = await sizeLimits(page);
+    await page.evaluate(buildLarge, { target: limits.state - 1200, ch: "a", key: KEY, extra: true });
+    await page.reload();
+    await page.waitForSelector("#list li");
+    // Another window adds a 1,000-character note at the same moment (written here, so no storage event announces it).
+    await page.evaluate((k) => {
+        const data = JSON.parse(localStorage.getItem(k));
+        data.items["m-curta-2"] = "wish"; data.details["m-curta-2"] = { t: "b".repeat(1000) };
+        localStorage.setItem(k, JSON.stringify(data));
+    }, KEY);
+    const other = await raw(page);
+    // A 1,000-character note fits the collection this window shows, but not together with the other change.
+    await search(page, "curta");
+    await page.click('#list button[data-edit="m-curta-1"]');
+    await page.waitForSelector("#custom-dialog[open]");
+    await page.fill("#d-note", "c".repeat(1000));
+    await page.click("#custom-save");
+    await settle(page);
+    assert.match(await page.textContent('[data-banner="size"]'), /latest change was not saved: together with changes made in another window/);
+    assert.equal(await raw(page), other);
+    assert.ok((await raw(page)).length <= limits.state);
+    assert.deepEqual(await stats(page), { owned: "1", wish: "1", total: total.toLocaleString("en-GB") });
+    assert.equal(await page.evaluate(() => window.CALCINV.state().pending.length), 0);
+    assert.equal(await page.evaluate(() => window.CALCINV.state().saveFailed), false);
+    // A change that does not grow it is still saved.
+    await page.click('#list button[data-edit="m-curta-1"]');
+    await page.waitForSelector("#custom-dialog[open]");
+    await page.fill("#d-note", "");
+    await page.click("#custom-save");
+    await settle(page);
+    assert.equal(JSON.parse(await raw(page)).details["m-curta-1"], undefined);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("L4: the copy that saving is off for cannot be deleted, and the message says why", async () => {
+    const { context, page, problems } = await open({ dialog: (d) => { problems.push("dialog: " + d.message()); d.dismiss(); } });
+    await search(page, "curta");
+    await button(page, "m-curta-1", "own").click();
+    await settle(page);
+    const other = await context.newPage();
+    await other.goto(baseUrl);
+    await other.evaluate(() => localStorage.clear());
+    await page.waitForSelector('[data-banner="stored"]');
+    const copies = await KEYS(page, ".cleared.");
+    assert.equal(copies.length, 1);
+    await page.selectOption("#recovery-pick", copies[0]);
+    await page.click("#recovery-delete");
+    assert.match(await page.textContent('[data-banner="copies"]'), /kept while saving is off.*Restore it or Leave it empty first/);
+    assert.deepEqual(await KEYS(page, ".cleared."), copies);
+    assert.equal(await page.evaluate(() => window.CALCINV.state().lock), "cleared");
+    await assertClean(problems);
+    await context.close();
+});
+
+test("L5: another window's write in the old format keeps the pre-update lock; once the copy fits, saving goes on", async () => {
+    const v3 = JSON.stringify({ schemaVersion: 3, items: { "m-curta-1": "owned" }, custom: {}, corrections: {} });
+    const init = { script: (a) => {
+        if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); }
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+            if (String(key).endsWith(".pre-v4") && !window.roomy) { throw new DOMException("The quota has been exceeded.", "QuotaExceededError"); }
+            return setItem.call(this, key, value);
+        };
+    }, arg: [KEY, v3] };
+    const { context, page, problems } = await open({ init });
+    await search(page, "curta");
+    await button(page, "m-curta-2", "wish").click();
+    await settle(page);
+    assert.match(await page.textContent('[data-banner="stored"]'), /not enough room for that copy/);
+    // A window of the older version writes in the old format: still no copy of it, so saving stays off.
+    const v3b = JSON.stringify({ schemaVersion: 3, items: { "m-curta-1": "owned", "m-hp-1": "wish" }, custom: {}, corrections: {} });
+    const other = await context.newPage();
+    await other.goto(baseUrl + "?other");
+    await other.evaluate((a) => localStorage.setItem(a[0], a[1]), [KEY, v3b]);
+    await page.waitForFunction((t) => window.CALCINV.state().lockedRaw === t, v3b);
+    assert.equal(await page.evaluate(() => window.CALCINV.state().lock), "precopy");
+    assert.equal(await page.evaluate(() => window.CALCINV.state().writable), false);
+    assert.match(await page.textContent('[data-banner="stored"]'), /not enough room for that copy/);
+    // Room is made: the next save makes the copy, stores the change and removes the message.
+    await page.evaluate(() => { window.roomy = true; });
+    await button(page, "m-curta-1", "wish").click();
+    await settle(page);
+    assert.equal(await page.locator('[data-banner="stored"]').count(), 0);
+    assert.equal(await page.evaluate(() => window.CALCINV.state().lock), null);
+    assert.equal(await raw(page, KEY + ".pre-v4"), v3b);
+    const data = JSON.parse(await raw(page));
+    assert.equal(data.schemaVersion, 4);
+    assert.deepEqual(data.items, { "m-curta-1": "wish", "m-curta-2": "wish", "m-hp-1": "wish" });
+    await assertClean(problems);
+    await context.close();
+});
+
+test("L6: when another window already restored the removed collection, Leave it empty and Restore it say so", async () => {
+    for (const action of ["Leave it empty", "Restore it"]) {
+        const { context, page, problems } = await open({ dialog: (d) => { problems.push("dialog: " + d.message()); d.dismiss(); } });
+        await search(page, "curta");
+        await button(page, "m-curta-1", "own").click();
+        await settle(page);
+        const before = await raw(page);
+        const other = await context.newPage();
+        await other.goto(baseUrl);
+        await other.evaluate(() => localStorage.clear());
+        await page.waitForSelector(`[data-banner="stored"] button:has-text("${action}")`);
+        // The other window's restore, written here so that no storage event announces it first.
+        await page.evaluate((a) => localStorage.setItem(a[0], a[1]), [KEY, before]);
+        await page.click(`[data-banner="stored"] button:has-text("${action}")`);
+        await settle(page);
+        assert.match(await page.textContent('[data-banner="stored"]'), /Another window already restored this collection/, action);
+        assert.equal(await page.evaluate(() => window.CALCINV.state().lock), null, action);
+        assert.deepEqual(JSON.parse(await raw(page)).items, { "m-curta-1": "owned" }, action);
+        assert.equal((await stats(page)).owned, "1", action);
+        await assertClean(problems);
+        await context.close();
+    }
+});
+
+test("L7: without Web Locks, a copy made at the same moment as another window's keeps the cap and is not repeated", async () => {
+    for (const twin of [false, true]) {
+        const init = { script: (a) => {
+            const [k, same] = a;
+            Object.defineProperty(Navigator.prototype, "locks", { get() { return undefined; } });
+            if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1");
+                ["01", "02"].forEach((d) => localStorage.setItem(k + ".damaged.2026-01-" + d + "T00:00:00.000Z", "{old " + d));
+                localStorage.setItem(k, "{broken"); }
+            // Another window makes its copy just before this one writes.
+            const setItem = Storage.prototype.setItem;
+            let done = false;
+            Storage.prototype.setItem = function (key, value) {
+                if (!done && String(key).startsWith(k + ".damaged.") && !/2026-01-0[1-4]T00:00:00\.000Z$/.test(key)) {
+                    done = true;
+                    setItem.call(this, k + ".damaged.2026-01-04T00:00:00.000Z", same ? value : "{other");
+                }
+                return setItem.call(this, key, value);
+            };
+        }, arg: [KEY, twin] };
+        const { context, page, problems } = await open({ init });
+        const keys = await KEYS(page, ".damaged.");
+        assert.deepEqual(keys, ["01", "02", "04"].map((d) => KEY + ".damaged.2026-01-" + d + "T00:00:00.000Z"), "twin " + twin);
+        assert.equal(await raw(page), "{broken");
+        assert.equal(await page.evaluate(() => window.CALCINV.state().lock), "damaged");
+        assert.match(await page.textContent('[data-banner="stored"]'),
+            twin ? /a copy stays saved under Manage/ : /could not be copied aside.*Already 3 copies/, "twin " + twin);
+        await assertClean(problems);
+        await context.close();
+    }
 });
 
 test("the import's count limits hold for the collection too: marks past them are refused, and a backup past them is marked too large", async () => {

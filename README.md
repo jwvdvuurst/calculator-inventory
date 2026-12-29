@@ -1,6 +1,6 @@
 # Calculator Collection
 
-A small, private, installable web app for an Android phone that keeps track of which calculators you own and which you want. Its catalogue has 5,919 models: Casio, Texas Instruments, HP, Sharp, Canon and Sinclair from the CALCUSEUM listing, the Curta Type I and II added by hand, and 330 models from a collector's list: models calcuseum lacks (such as the TI-84 Plus CE and TI-Nspire) and eight more brands (Commodore, Friden / Singer, Monroe, Philips, Radio Shack, Remington / Sperry, Victor and Wang). See [DATA-SOURCES.md](DATA-SOURCES.md).
+A small, private, installable web app for an Android phone that keeps track of which calculators you own and which you want. Its catalogue has 6,243 models: Casio, Texas Instruments, HP, Sharp, Canon, Sinclair and Triumph-Adler (with its Adler and Triumph badges) from the CALCUSEUM listing, 25 models added by hand (the Curta Type I and II, and 23 recent models such as the Casio fx-CG50 and HP-49G), and 330 models from a collector's list: models calcuseum lacks (such as the TI-84 Plus CE and TI-Nspire) and eight more brands (Commodore, Friden / Singer, Monroe, Philips, Radio Shack, Remington / Sperry, Victor and Wang). See [DATA-SOURCES.md](DATA-SOURCES.md).
 
 It has no backend, no account and no analytics. Your collection stays in the browser on your phone.
 

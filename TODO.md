@@ -4,18 +4,23 @@ Open work after the review against the updated ai-hub skills (ai-hub `082d495`),
 
 ## Open review findings (low severity, no data at risk)
 
-From the adversarial review of the storage safeguards (commit `7afdb53`):
+From the adversarial review of the storage safeguards (commit `7afdb53`). L1 and L4 to L7 are fixed (see [docs/VALIDATION.md](docs/VALIDATION.md), change of 2026-12-29).
 
-- **L1.** `save()` replays operations on freshly read data and does not check the size again, so two windows together can take the collection past `MAX_STATE_CHARS`. This is documented, and the export check marks such a backup as too large. Fix: check the size of the replayed result in `save()`, and refuse it with a message.
-- **L4.** Deleting the copy that matches the lock while the lock is on re-creates it at the next save.
-- **L5.** A write from another window lifts the pre-update lock (no room for the `.pre-v<N>` copy) until the next save attempt locks again.
-- **L6.** The *Leave it empty* wording does not fit the case where another window already restored the collection.
-- **L7.** Without Web Locks, the cap of 3 copies per kind is not atomic across windows, so two windows can each add a copy at the same time.
+- **L2.** A failed overwrite of the pre-update copy removes the older copy under the same key. Only after a storage downgrade.
+- Re-review of the fixes for L1 and L4 to L7 by an independent reviewer. Not done yet.
 
 ## Catalogue renames
 
 - A stored record whose only rename effect is a conflict (corrections or details under both the old and the new identifier, with no mark or entry that moves) shows no rename notice. The old entries stay under the old identifier and are counted as not in the catalogue, but the user is not told. Show this once, for example in the entries filter or under Manage.
 - The first real catalogue refresh will be the first time `refresh_report`, `approvedRemovals` and the alias map run on live data. Check the report by hand that time.
+
+## Catalogue suggestions
+
+Part 1 (the form and the app's button) is done; see [docs/VALIDATION.md](docs/VALIDATION.md), change of 2026-12-29.
+
+- Create the `catalogue-suggestion` label in the GitHub repository (`gh label create catalogue-suggestion`), and push the form. Try one suggestion from the app on the phone.
+- Part 2: `scripts/import-suggestions.py` reads open suggestions with `gh issue list --label catalogue-suggestion`, treats them as untrusted, compares them with the catalogue, and adds the ones the owner approves to `data/manual-entries.json` with the issue number as source.
+- Part 3: when a new catalogue has a model the user added, offer to move the user's mark and details to it and remove the added entry (a migration with tests).
 
 ## Reviews and acceptance
 

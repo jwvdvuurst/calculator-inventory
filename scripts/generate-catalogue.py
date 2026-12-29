@@ -47,6 +47,7 @@ BRANDS = {
     "SHARP": "sharp",
     "SINCLAIR": "sinclair",
     "TEXAS INSTRUMENTS": "ti",
+    "TRIUMPH-ADLER": "triumphadler",  # Adler, Triumph and Triumph-Adler badges, one row per badge
 }
 # Brands that only come from hand-added entries. Must match BRANDS in index.html.
 EXTRA_BRANDS = {"curta", "commodore", "friden", "monroe", "philips", "radioshack", "remington", "victor", "wang"}
@@ -56,7 +57,7 @@ DETAIL_LINK = re.compile(r"BONUS/([0-9]{5,6})[\\/]1\.htm$")
 # Source text is untrusted: no markup, control, bidirectional-override or zero-width characters.
 UNSAFE_TEXT = re.compile(r"[\x00-\x1f\x7f<>\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 MANUAL_KEYS = {"id", "b", "m", "k", "l", "p", "y", "t", "f", "g", "src"}
-EXPECTED_MINIMUM = {"canon": 800, "casio": 1800, "hp": 100, "sharp": 1500, "sinclair": 40, "ti": 600, "curta": 2,
+EXPECTED_MINIMUM = {"canon": 800, "casio": 1800, "hp": 100, "sharp": 1500, "sinclair": 40, "ti": 600, "triumphadler": 290, "curta": 2,
                     "commodore": 18, "friden": 18, "monroe": 21, "philips": 12, "radioshack": 14, "remington": 12,
                     "victor": 11, "wang": 14}
 
@@ -132,7 +133,7 @@ def build(paths: list[Path], max_year: int) -> tuple[list[dict], dict]:
             title = clean(row[0]["text"])
             prefix, _, model = title.partition(": ")
             if prefix not in BRANDS:
-                if prefix.split("_")[0] in {"CANON", "CASIO", "HP", "SHARP", "SINCLAIR", "TEXAS INSTRUMENTS"}:
+                if prefix.split("_")[0] in {"CANON", "CASIO", "HP", "SHARP", "SINCLAIR", "TEXAS INSTRUMENTS", "TRIUMPH-ADLER"}:
                     report["excludedPrefixes"][prefix] = report["excludedPrefixes"].get(prefix, 0) + 1
                 continue
             link = DETAIL_LINK.search(row[0]["links"][0])

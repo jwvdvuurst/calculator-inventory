@@ -86,7 +86,7 @@ sequenceDiagram
 ```
 
 1. **Detect.** The run starts for `issues: opened` when the issue has the `catalogue-suggestion` label, for `issues: labeled` with `catalogue-verify`, or for a manual `workflow_dispatch`. gh-aw's `roles: [admin, maintainer]` check lets only the owner and maintainers start a run. A suggestion from anyone else waits until a maintainer labels it. ([ADR 0004](../adr/0004-report-mode-by-default.md))
-2. **Classify.** `prepare` decides deterministically whether the issue is a contribution: the label, plus the form's `### Calculators` section with 1 to 20 lines. Without the label it is `not-a-contribution`. Without the section, with too many lines or with too much text it is `malformed`. In both cases the agent stops with `noop`.
+2. **Classify.** `prepare` decides deterministically whether the issue is a contribution: the label, plus the form's `### Calculators` section with 1 to 20 lines. An issue with the label but without any form headings (written by hand, pasted from "Copy as text", or from a client that does not show the form) is read as well: its lines containing `|` are the calculators. Without the label it is `not-a-contribution`. With other headings but no Calculators section, with no calculator lines, with more than 20 lines or with too much text it is `malformed`. In both cases the agent stops with `noop`. The app lets the user send at most 20 calculators per suggestion.
 3. **Parse and validate.** Each line `brand | model | year | type` gets a status:
    - `REJECTED`: unsafe characters, too long, no model, or an unknown brand (with a suggested spelling).
    - `DUPLICATE`: already in the catalogue, or repeated within the issue.
@@ -152,7 +152,7 @@ The [skill references](../../.github/skills/calculator-verification/references/)
 | Limits (lines, characters, evidence, fetch size and time) | same | see the file | Unit-tested |
 | Acceptance policy, trusted sources, brand aliases | same | tier 1, or 2 × tier 2 | Change the workflow's `network.allowed` with `sources` |
 | Mode | Repository variable `CATALOGUE_CONTRIBUTION_MODE` | unset = `report` | `pull-request` enables branches and PRs |
-| AI limits | Workflow front matter | 30 min, 80 turns, 300 AI credits per run, 1,500 per day | gh-aw enforces these |
+| AI limits | Workflow front matter | 30 min, 80 turns, 300 AI credits per run, 1,500 per day | gh-aw enforces these; the daily limit is skipped for runs started by hand (see [operations.md](operations.md#cost-and-consumption)) |
 | Concurrency | Workflow front matter | group `catalogue-suggestion`, queued | Keeps duplicate rechecks sound |
 
 After changing the workflow source, recompile with gh-aw v1.5.6: `gh aw compile catalogue-contribution`. Commit both files. CI ([catalogue-validation.yml](../../.github/workflows/catalogue-validation.yml)) recompiles with a checksum-verified gh-aw binary and fails if the lock file differs.
@@ -180,6 +180,7 @@ These are the checks `process` runs, in order, for each line. Each check that fa
 4. Exact match in the catalogue now → `DUPLICATE`. The same model in another open suggestion branch → `DUPLICATE`.
 5. Every near match addressed in `distinctFrom` → `UNCERTAIN`.
 6. Evidence: each URL must pass the source policy:
+   - a trusted source that accepts automated access (an archived copy counts as its original site);
    - HTTPS on port 443, no user name or password, a host name and no IP literal;
    - the host and every redirect resolve to public addresses only, and the connection is made to the checked address;
    - at most 3 redirects, 3 MB and 15 s; text or HTML only.
@@ -200,7 +201,8 @@ These are the checks `process` runs, in order, for each line. Each check that fa
 - **Not run on GitHub yet.** Copilot, gh-aw's firewall and threat detection, label triggers, PR creation and comments are untested in the deployed environment.
 - gh-aw is a technical preview (all releases pre-release). The lock file pins v1.5.6 and its actions by SHA; upgrades need a recompile and a review.
 - The agent can only use `web-fetch`: gh-aw's `web-search` is not available with the Copilot engine. It finds pages through the trusted sources' own URL patterns and indexes, so recall for obscure models is limited. This is acceptable, because precision comes first.
-- The evidence check matches exact quoted text. Pages that render their text with JavaScript, or that block automated clients, give `UNCERTAIN` or `ERROR`.
+- The evidence check matches exact quoted text. Pages that render their text with JavaScript give `UNCERTAIN`.
+- casio.com and hpmuseum.org refuse automated requests (403, 2026-12-30). They are marked `automatedAccess: false`: never fetched and never counted, not even as archived copies. Casio models therefore need casio.co.jp or two specialist sites. Recall for Casio and HP is lower; the first dry run verified none of 5 real models.
 - Source families are per site. Two sites that copied from a third site they do not name count as independent.
 - Contributed entries have no form or tags unless confirmed. The maintainer can add them in review.
 - Not implemented: a scheduled sweep of unlabeled suggestions; a migration that moves a user's own added calculator onto the new catalogue entry (TODO, part 3).

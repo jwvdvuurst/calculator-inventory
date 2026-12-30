@@ -25,6 +25,8 @@ Part 1 (the form and the app's button) is done; see [docs/VALIDATION.md](docs/VA
   3. do dry runs and the live evaluation, and record them in [docs/VALIDATION.md](docs/VALIDATION.md);
   4. only then enable pull-request mode.
 - Independent or adversarial review of `scripts/catalogue_contribution.py` and the workflow. Not done yet.
+- Recall of the suggestion check: the first dry run verified none of 5 real models (casio.com and hpmuseum.org refuse automated access; the agent spent its fetches on menu pages). Do a second dry run with skill 1.1.0. If recall stays low, consider more reachable specialist sources (owner's choice), or a manual research path for `UNCERTAIN` lines.
+- Find out how issues #1 and #3 were created without the form's headings (the GitHub app on Android?). The workflow now reads such issues, but the form is the intended route.
 - Run `actionlint`, `shellcheck` and `zizmor` on the compiled workflow (`gh aw compile --actionlint --shellcheck --zizmor`, needs Docker). Not done yet.
 - Decide whether the repository stays public: it is public now, which [AGENTS.md](AGENTS.md) does not allow without the owner's approval (calcuseum publishes no licence).
 - Part 3: when a new catalogue has a model the user added, offer to move the user's mark and details to it and remove the added entry (a migration with tests).

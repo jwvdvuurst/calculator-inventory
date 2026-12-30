@@ -45,7 +45,7 @@
   "wang": ["Wang", "Wang Laboratories"]
  },
  "sources": [
-  {"domain": "casio.com", "tier": 1, "family": "casio", "brands": ["casio"]},
+  {"domain": "casio.com", "tier": 1, "family": "casio", "brands": ["casio"], "automatedAccess": false, "accessNote": "answered every automated request with 403 (bot protection), checked 2026-12-30"},
   {"domain": "casio.co.jp", "tier": 1, "family": "casio", "brands": ["casio"]},
   {"domain": "hp.com", "tier": 1, "family": "hp", "brands": ["hp"]},
   {"domain": "ti.com", "tier": 1, "family": "ti", "brands": ["ti"]},
@@ -60,7 +60,7 @@
   {"domain": "electronixandmore.com", "tier": 2, "family": "electronixandmore"},
   {"domain": "vintagecalculators.com", "tier": 2, "family": "vintagecalculators"},
   {"domain": "calcuseum.com", "tier": 2, "family": "calcuseum"},
-  {"domain": "hpmuseum.org", "tier": 2, "family": "hpmuseum"},
+  {"domain": "hpmuseum.org", "tier": 2, "family": "hpmuseum", "automatedAccess": false, "accessNote": "answered every automated request with 403 (bot protection), checked 2026-12-30"},
   {"domain": "rskey.org", "tier": 2, "family": "rskey"},
   {"domain": "calculator.org", "tier": 3, "family": "calculator-org"},
   {"domain": "wikipedia.org", "tier": 3, "family": "wikipedia"},

@@ -4,6 +4,33 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-30: first dry run; plain suggestion issues, at most 20 per suggestion, sites that refuse automated access
+
+**First dry run on GitHub** (run 52747797103, test issue #6, 6 lines, workflow dispatched with mode `dry-run`, `COPILOT_GITHUB_TOKEN` set). Every job succeeded: pre-activation, activation, agent, threat detection, `submit_verification`. Nothing was posted on the issue and no pull request was opened (checked). Result:
+- Casio fx-9860G II, HP 10B II, Sharp EL-W531H, TI-84 Plus C Silver Edition and Canon AS-120V were all `UNCERTAIN`;
+- OMRON 8PM was `REJECTED` (unknown brand);
+- the proposal was valid.
+
+The agent made 24 page fetches; the firewall allowed all 94 requests and blocked none:
+- 21 fetches returned 200;
+- 3 returned 403: casio.com, hpmuseum.org and support.hp.com.
+
+From a workstation, casio.com and hpmuseum.org also refused a request with a browser user agent, so the cause is bot protection, not a cookie banner. Most fetches went to home, menu and search pages rather than model pages. Agent time was 1 min 47 s, with about 1.41 million input and 4,700 output tokens. gh-aw logged "Skipping daily workflow AI Credits guardrail for manual or command-driven runs".
+
+Changes:
+- **Plain suggestion issues.** Issues #1 and #3 had the label but no form headings, so they were `malformed`. An issue with the label and no headings at all is now read from its lines that contain `|`, with the same limits and line checks.
+- **At most 20 per suggestion in the app.** The app offers no GitHub link for more than 20 ticked calculators and says so. The issue form's help text says it too. A test keeps `MAX_CALCS` equal to `maxEntries` in the configuration.
+- **Sites that refuse automated access.** casio.com and hpmuseum.org are marked `automatedAccess: false` in [config/catalogue-contribution.json](../config/catalogue-contribution.json). The checker refuses evidence from them, archived copies included, without fetching. Source hints skip them, and the brief tells the agent. The skill (version 1.1.0) tells the agent to skip them and go straight to model pages, with URL patterns that were seen to work.
+- **Documentation.** The daily AI credit limit is no longer described as applying to every run.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Python tests | 130/130 (new: plain issues, other headings, 32 plain lines, refusing sites not fetched even archived, `MAX_CALCS` equals `maxEntries`); fixtures moved from casio.com and hpmuseum.org to casio.co.jp and rskey.org | pass |
+| Guard evaluations | 19/19 (the inaccessible-sources case now uses rskey.org) | pass |
+| Browser tests | 83/83 (the suggestion test also checks 20 allowed, 21 refused) | pass |
+| Generator | Regenerated after the app change: catalogue unchanged, new `sw.js` version | pass |
+| Second dry run with these changes | Not done yet | not-run |
+
 ## Change of 2026-12-30: CI fixes after the first runs on GitHub
 
 The first GitHub runs of the *Validation* workflow (run 52728000012) showed two problems:

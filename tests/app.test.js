@@ -219,10 +219,15 @@ test("suggest for the catalogue: a GitHub form link with only brand, model, year
     const lengths = await page.evaluate(() => {
         const S = window.CALCINV.Suggest;
         const many = Array.from({ length: 200 }, (_, i) => ({ brandName: "Brand", model: "Model number " + i, year: 1980, form: "Pocket", title: "x" }));
-        return { many: S.url(many), few: S.url(many.slice(0, 3)).length };
+        return { many: S.url(many), few: S.url(many.slice(0, 3)).length, max: S.MAX_CALCS,
+            twenty: S.url(many.slice(0, 20)) !== null, twentyOne: S.url(many.slice(0, 21)) };
     });
     assert.equal(lengths.many, null);
     assert.ok(lengths.few < 6000);
+    // At most 20 per suggestion, the limit of the suggestion check (config/catalogue-contribution.json).
+    assert.equal(lengths.max, 20);
+    assert.equal(lengths.twenty, true);
+    assert.equal(lengths.twentyOne, null);
     await assertClean(problems);
     await context.close();
 });

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oxxfU4Xvj7RbW2HFI9cI8HOLEWTkNELxyeCA2/5iZs0='; style-src 'sha256-dFeKoxkeGieI0B5ykXQ7zylGg8YDPvhrOzFo5QkNh5k='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-G+Ec8pOYBQuXiCN8EnluLrWnDnKWlQ7idYUGLa9TBhM='; style-src 'sha256-dFeKoxkeGieI0B5ykXQ7zylGg8YDPvhrOzFo5QkNh5k='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="0014ce36002807af">
+<meta name="app-version" content="c027008bdb6786b3">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -2260,6 +2260,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         FIELD: "calculators",
         /** Longer addresses may be cut off or refused (GitHub, browsers, Android intents); stay well below 8,000 characters. */
         MAX_URL: 6000,
+        /** The suggestion check reads at most this many calculators per issue (maxEntries in config/catalogue-contribution.json). */
+        MAX_CALCS: 20,
         /** One field of a line: "|" separates fields, so it becomes "/"; whitespace becomes single spaces. */
         field(text) { return String(text).replace(/\|/g, "/").replace(/\s+/g, " ").trim(); },
         line(calc) {
@@ -2269,8 +2271,9 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         title(calcs) {
             return "Catalogue suggestion: " + (calcs.length === 1 ? Suggest.field(calcs[0].title) : calcs.length + " calculators");
         },
-        /** The form's address with these calculators, or null when it would be too long. */
+        /** The form's address with these calculators, or null when there are too many or it would be too long. */
         url(calcs) {
+            if (calcs.length > Suggest.MAX_CALCS) { return null; }
             const url = new URL(Suggest.FORM);
             url.search = "?template=" + encodeURIComponent(Suggest.TEMPLATE) + "&title=" + encodeURIComponent(Suggest.title(calcs)) +
                 "&" + Suggest.FIELD + "=" + encodeURIComponent(Suggest.text(calcs));
@@ -2311,6 +2314,9 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             $("suggest-status").textContent = "You have not added any calculators yourself. Use ‘Add a calculator’ above the list for a model that is missing.";
         } else if (!chosen.length) {
             $("suggest-status").textContent = "Tick at least one calculator.";
+        } else if (chosen.length > Suggest.MAX_CALCS) {
+            $("suggest-status").textContent = "At most " + Suggest.MAX_CALCS + " calculators per suggestion (" + chosen.length +
+                " ticked). Untick some, send those, then send the rest in a second suggestion.";
         } else if (!url) {
             $("suggest-status").textContent = "Too many calculators for one suggestion. Untick some, send those, then send the rest in a second suggestion.";
         } else {

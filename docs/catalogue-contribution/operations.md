@@ -88,11 +88,11 @@ You can edit the PR branch before merging, for example to add a form or tags. Cl
 
 ## Cost and consumption
 
-- **Copilot.** Each run is one Copilot agent session, billed to the plan of the `COPILOT_GITHUB_TOKEN` account as premium requests. The cost per run has **not been measured**: read it from the first dry runs (the gh-aw run summary shows the consumption).
+- **Copilot.** Each run is one Copilot agent session, billed to the plan of the `COPILOT_GITHUB_TOKEN` account as premium requests. The first dry run (6 lines, run 52747797103) took 1 min 47 s of agent time and about 1.41 million input and 4,700 output tokens, mostly fetched page text. The number of premium requests it counted is shown in the account's billing and usage settings on GitHub, not in the run.
 - **Limits in the workflow:**
   - 30 minutes per job;
   - 80 agent turns;
-  - **300 AI credits per run** and **1,500 per day** (gh-aw stops the agent when a limit is reached);
+  - **300 AI credits per run** (gh-aw stops the agent when it is reached), and 1,500 per day for automatic runs. The daily limit does **not** apply to runs started by hand: gh-aw skips it for "manual or command-driven runs". That was seen in the log of the dispatched dry run 52747797103; whether a label-started run counts as command-driven was not checked. Since only maintainers start runs, the per-run limit and your own pace are the real limits.;
   - at most 20 lines per issue, 8 fetches per entry and 60 per run (the agent's instructions);
   - 60 evidence checks per run (enforced by `process`).
 - **Who can spend:** only maintainers start runs. A flood of public issues costs nothing until a maintainer labels them. Runs are serialised.

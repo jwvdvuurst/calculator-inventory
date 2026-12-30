@@ -13,7 +13,7 @@ body:
     id: calculators
     attributes:
       label: Calculators
-      description: "One per line: brand | model | year | type. Year and type may be empty."
+      description: "One per line: brand | model | year | type. Year and type may be empty. At most 20 per suggestion."
       placeholder: "Casio | fx-9750GIII | 2020 | Graphing"
       render: text
     validations:

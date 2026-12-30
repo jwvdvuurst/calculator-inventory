@@ -201,6 +201,9 @@ class StaticTests(unittest.TestCase):
         self.assertRegex(form, r'(?m)^labels: \["catalogue-suggestion"\]$')
         self.assertEqual(address, "https://github.com/jwvdvuurst/calculator-inventory/issues/new")
         self.assertNotRegex(form, r"[\t]")  # YAML: spaces only
+        # The app sends at most as many calculators as the suggestion check reads per issue.
+        config = json.loads((ROOT / "config" / "catalogue-contribution.json").read_text(encoding="utf-8"))
+        self.assertEqual(int(re.search(r"MAX_CALCS: (\d+)", SCRIPT).group(1)), config["limits"]["maxEntries"])
 
     def test_no_localstorage_clear(self) -> None:
         # Other apps on the same origin share localStorage: the app removes only its own keys.

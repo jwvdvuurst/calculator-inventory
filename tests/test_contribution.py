@@ -40,7 +40,7 @@ CALCULATORS = [
 ]
 DATAMATH = "https://www.datamath.org/Sci/Casio/fx-991ESPLUS.htm"
 MUSEUM_NL = "https://www.calculator-museum.nl/calculators/casio/fx-991es-plus.html"
-CASIO = "https://edu.casio.com/products/fx-991esplus/"
+CASIO = "https://www.casio.co.jp/calc/products/fx-991esplus/"
 
 
 def issue(lines: list[str] | str, number: int = 7, labels: tuple[str, ...] = ("catalogue-suggestion",), sources: str = "_No response_") -> dict:
@@ -127,7 +127,25 @@ class ClassificationTests(Sandbox):
         data = {"number": 3, "body": "Please add the Casio fx-991ES PLUS", "labels": [{"name": "catalogue-suggestion"}]}
         brief = self.brief(data)
         self.assertEqual(brief["classification"], "malformed")
-        self.assertIn("Calculators section", brief["classificationReason"])
+        self.assertIn("no Calculators section", brief["classificationReason"])
+
+    def test_plain_issue_without_form_headings_uses_the_pipe_lines(self) -> None:
+        # Issues #1 and #3 arrived like this: the label, but the lines without the form's headings.
+        body = "Casio | fx-991ES PLUS | 2008 | Pocket\nPlease add these.\nHP | Prime\n"
+        brief = self.brief({"number": 3, "body": body, "labels": [{"name": "catalogue-suggestion"}]})
+        self.assertEqual(brief["classification"], "contribution")
+        self.assertIn("without the form's headings", brief["classificationReason"])
+        self.assertEqual([e["submitted"]["model"] for e in brief["entries"]], ["fx-991ES PLUS", "Prime"])
+
+    def test_other_headings_without_the_calculators_section_stay_malformed(self) -> None:
+        data = {"number": 3, "body": "### Something else\n\nCasio | fx-991ES PLUS", "labels": [{"name": "catalogue-suggestion"}]}
+        self.assertEqual(self.brief(data)["classification"], "malformed")
+
+    def test_plain_issue_is_limited_like_the_form(self) -> None:
+        body = "\n".join(f"Casio | fx-{i}" for i in range(32))
+        brief = self.brief({"number": 3, "body": body, "labels": [{"name": "catalogue-suggestion"}]})
+        self.assertEqual(brief["classification"], "malformed")
+        self.assertIn("more than 20", brief["classificationReason"])
 
     def test_limits(self) -> None:
         self.assertEqual(self.brief(issue([f"Casio | fx-{i}" for i in range(21)]))["classification"], "malformed")
@@ -336,11 +354,32 @@ class EvidencePolicyTests(Sandbox):
         self.assertNotIn("https://www.ebay.com/itm/123", self.fetch.calls, "untrusted URLs are never fetched")
 
     def test_archived_manufacturer_page_counts_as_the_manufacturer(self) -> None:
-        archived = "https://web.archive.org/web/2010/http://www.casio.com/products/fx-991ESPLUS"
+        archived = "https://web.archive.org/web/2010/http://www.casio.co.jp/products/fx-991ESPLUS"
         pages = {archived: page("CASIO fx-991ES PLUS - Scientific Calculator")}
         result = self.outcome(verified(evidence=[ev(archived, "CASIO fx-991ES PLUS - Scientific Calculator", source_type="archived-manufacturer-page")]), pages)
         self.assertEqual(result["status"], "VERIFIED", result["reason"])
         self.assertIsNone(cc.SourcePolicy(CONFIG).classify("https://web.archive.org/web/2010/http://evil.example/casio"))
+
+    def test_sites_that_refuse_automated_access_are_not_used_not_even_archived(self) -> None:
+        # casio.com and hpmuseum.org answered every automated request with 403 (2026-12-30). Their wish is respected:
+        # no fetch, and no detour through an archived copy, which would otherwise count as the site itself.
+        live = "https://www.casio.com/intl/scientific-calculators/product.FX-991ESPLUS/"
+        archived = "https://web.archive.org/web/2024/https://www.casio.com/intl/scientific-calculators/product.FX-991ESPLUS/"
+        museum = "https://www.hpmuseum.org/hp10bii.htm"
+        pages = {url: page("CASIO fx-991ES PLUS Scientific Calculator") for url in (live, archived)}
+        result = self.outcome(verified(evidence=[ev(live, "CASIO fx-991ES PLUS Scientific Calculator", source_type="manufacturer-page"),
+                                                 ev(archived, "CASIO fx-991ES PLUS Scientific Calculator", source_type="archived-manufacturer-page")]), pages)
+        self.assertEqual(result["status"], "UNCERTAIN")
+        self.assertEqual([c["check"] for c in result["evidence"]], ["site-refuses-automated-access"] * 2)
+        self.assertEqual(self.fetch.calls, [])
+        policy = cc.SourcePolicy(CONFIG)
+        for url in (live, archived, museum, "https://edu.casio.com/x"):
+            self.assertFalse(policy.fetchable(url), url)
+        self.assertTrue(policy.fetchable(CASIO))
+        brief = self.brief(issue(["Casio | fx-991ES PLUS"], sources=f"{live}\n{museum}\n{DATAMATH}"))
+        self.assertEqual(brief["sourceHints"], [DATAMATH])
+        refusing = {s["domain"] for s in brief["trustedSources"] if not s["automatedAccess"]}
+        self.assertEqual(refusing, {"casio.com", "hpmuseum.org"})
 
     def test_network_failures_are_technical_errors_not_negative_findings(self) -> None:
         pages = {DATAMATH: cc.FetchResult(False, error="timeout"), MUSEUM_NL: cc.FetchResult(False, error="connection-failed")}
@@ -398,7 +437,7 @@ class EvidencePolicyTests(Sandbox):
 
     def test_hp_prefix_is_moved_to_also_known_as(self) -> None:
         data = issue(["HP | HP 10bII"])
-        url_a, url_b = "https://www.hpmuseum.org/hp10bii.htm", "https://www.vintagecalculators.com/html/hp_10bii.html"
+        url_a, url_b = "https://www.rskey.org/CMS/hp10bii", "https://www.vintagecalculators.com/html/hp_10bii.html"
         pages = {url_a: page("The HP 10bII financial calculator by Hewlett-Packard"), url_b: page("Hewlett-Packard HP 10bII business calculator")}
         entry = {"status": "VERIFIED", "reasoningSummary": "two museums",
                  "normalisedEntry": {"brand": "hp", "model": "HP 10bII", "introductionYear": None, "yearStatus": "unknown", "form": None, "formStatus": "unknown"},
@@ -582,7 +621,7 @@ class FetchSafetyTests(unittest.TestCase):
                     "https://datamath.org.evil.example/x", "https://xn--dtamath-c2a.org/x", "https://www.datamath.org/a b",
                     "https://www.datamath.org/\u202ex", "javascript:alert(1)", "file:///etc/passwd", "https://localhost/x"]:
             self.assertFalse(self.policy.fetchable(url), url)
-        for url in [DATAMATH, "https://datamath.org/", MUSEUM_NL, CASIO, "https://web.archive.org/web/2010/http://www.casio.com/x"]:
+        for url in [DATAMATH, "https://datamath.org/", MUSEUM_NL, CASIO, "https://web.archive.org/web/2010/http://www.casio.co.jp/x"]:
             self.assertTrue(self.policy.fetchable(url), url)
 
     def test_private_addresses_are_refused_before_connecting(self) -> None:

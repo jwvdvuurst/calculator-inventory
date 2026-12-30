@@ -210,7 +210,7 @@
     "HP | 10bII"
    ],
    "pages": {
-    "https://www.hpmuseum.org/hp10bii.htm": {
+    "https://www.rskey.org/CMS/hp10bii": {
      "error": "timeout"
     },
     "https://www.vintagecalculators.com/hp10bii.html": {
@@ -223,7 +223,7 @@
      "model": "10bII",
      "evidence": [
       [
-       "https://www.hpmuseum.org/hp10bii.htm",
+       "https://www.rskey.org/CMS/hp10bii",
        "HP 10bII business calculator",
        [
         "manufacturer",

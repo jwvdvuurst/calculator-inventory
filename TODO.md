@@ -19,7 +19,14 @@ From the adversarial review of the storage safeguards (commit `7afdb53`). L1 and
 Part 1 (the form and the app's button) is done; see [docs/VALIDATION.md](docs/VALIDATION.md), change of 2026-12-29.
 
 - Create the `catalogue-suggestion` label in the GitHub repository (`gh label create catalogue-suggestion`), and push the form. Try one suggestion from the app on the phone.
-- Part 2: `scripts/import-suggestions.py` reads open suggestions with `gh issue list --label catalogue-suggestion`, treats them as untrusted, compares them with the catalogue, and adds the ones the owner approves to `data/manual-entries.json` with the issue number as source.
+- Part 2 is implemented as an AI-assisted workflow on branch `feature/catalogue-contribution-workflow` ([docs/catalogue-contribution/](docs/catalogue-contribution/README.md)). It is not activated yet. Next steps, in order:
+  1. review and merge the branch;
+  2. follow the activation checklist in [operations.md](docs/catalogue-contribution/operations.md#activation);
+  3. do dry runs and the live evaluation, and record them in [docs/VALIDATION.md](docs/VALIDATION.md);
+  4. only then enable pull-request mode.
+- Independent or adversarial review of `scripts/catalogue_contribution.py` and the workflow. Not done yet.
+- Run `actionlint`, `shellcheck` and `zizmor` on the compiled workflow (`gh aw compile --actionlint --shellcheck --zizmor`, needs Docker). Not done yet.
+- Decide whether the repository stays public: it is public now, which [AGENTS.md](AGENTS.md) does not allow without the owner's approval (calcuseum publishes no licence).
 - Part 3: when a new catalogue has a model the user added, offer to move the user's mark and details to it and remove the added entry (a migration with tests).
 
 ## Reviews and acceptance
@@ -28,5 +35,7 @@ Part 1 (the form and the app's button) is done; see [docs/VALIDATION.md](docs/VA
 - Test on the owner's phone: the links and intents, the share and download backup flow, the merge dialog, and the reload notice after an update. Not reported yet.
 
 ## Outside this repository
+
+- Suggestions for the ai-hub repository from the catalogue suggestion workflow: [docs/catalogue-contribution/ai-hub-feedback.md](docs/catalogue-contribution/ai-hub-feedback.md).
 
 - ai-hub `skills/mobile-single-file-web-app` security guidance tells you to encode dot segments as `%2E`. WHATWG URL parsers (Chromium, Node) decode `%2E%2E` and `%2E` as dot segments, so this does not protect a path. Correct the guidance in the ai-hub repository.

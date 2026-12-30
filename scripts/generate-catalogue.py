@@ -1,11 +1,19 @@
 """Build the calculator catalogue and embed it in index.html.
 
     python -I scripts/generate-catalogue.py
+    python -I scripts/generate-catalogue.py --reuse-pinned-listing
 
 Inputs:  data/source/*.htm (promoted by promote-sources.py, checked against
-         data/source-manifest.json), data/manual-entries.json and data/collector-entries.json
-         (written by import-collector-list.py), data/aliases.json (identifier renames and the
-         owner's approvals for removals and merges), and the previous data/catalogue.json.
+         data/source-manifest.json), data/manual-entries.json, data/collector-entries.json
+         (written by import-collector-list.py), data/contributed-entries.json (verified catalogue
+         suggestions, written by catalogue_contribution.py), data/aliases.json (identifier renames
+         and the owner's approvals for removals and merges), and the previous data/catalogue.json.
+
+--reuse-pinned-listing takes the calcuseum rows from the previous data/catalogue.json instead of
+data/source/*.htm, which is not committed. It is for machines without the pinned pages, such as a
+GitHub Actions runner that adds a verified suggestion. It refuses to run unless the previous catalogue
+was built from exactly the pinned pages in data/source-manifest.json, and a test checks that it gives
+the same bytes as a full run.
 Outputs: data/catalogue.json (with the alias map), data/catalogue-report.json (with the refresh
          section: identifiers added, removed and renamed against the previous catalogue), the
          catalogue inside index.html, fresh Content Security Policy hashes in index.html, and a
@@ -32,6 +40,7 @@ SOURCE_DIR = ROOT / "data" / "source"
 MANIFEST = ROOT / "data" / "source-manifest.json"
 MANUAL = ROOT / "data" / "manual-entries.json"
 COLLECTOR = ROOT / "data" / "collector-entries.json"
+CONTRIBUTED = ROOT / "data" / "contributed-entries.json"
 CATALOGUE = ROOT / "data" / "catalogue.json"
 ALIASES = ROOT / "data" / "aliases.json"
 REPORT = ROOT / "data" / "catalogue-report.json"
@@ -57,6 +66,8 @@ DETAIL_LINK = re.compile(r"BONUS/([0-9]{5,6})[\\/]1\.htm$")
 # Source text is untrusted: no markup, control, bidirectional-override or zero-width characters.
 UNSAFE_TEXT = re.compile(r"[\x00-\x1f\x7f<>\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 MANUAL_KEYS = {"id", "b", "m", "k", "l", "p", "y", "t", "f", "g", "src"}
+CONTRIBUTED_KEYS = MANUAL_KEYS | {"issue"}  # the suggestion issue the entry was verified from
+LISTING_REPORT_KEYS = ("rows", "yearUnknown", "yearRejected", "excludedPrefixes")
 EXPECTED_MINIMUM = {"canon": 800, "casio": 1800, "hp": 100, "sharp": 1500, "sinclair": 40, "ti": 600, "triumphadler": 290, "curta": 2,
                     "commodore": 18, "friden": 18, "monroe": 21, "philips": 12, "radioshack": 14, "remington": 12,
                     "victor": 11, "wang": 14}
@@ -121,6 +132,11 @@ def verify_sources() -> list[Path]:
 
 
 def build(paths: list[Path], max_year: int) -> tuple[list[dict], dict]:
+    records, report = build_listing(paths, max_year)
+    return add_entries(records, report)
+
+
+def build_listing(paths: list[Path], max_year: int) -> tuple[list[dict], dict]:
     report: dict = {"rows": 0, "selected": 0, "yearUnknown": 0, "yearRejected": [], "excludedPrefixes": {}}
     records = []
     for path in paths:
@@ -159,13 +175,39 @@ def build(paths: list[Path], max_year: int) -> tuple[list[dict], dict]:
                 "g": classes[1:],
             }
             records.append({key: value for key, value in record.items() if value not in ("", None, [])})
-    manual = json.loads(MANUAL.read_text(encoding="utf-8"))["entries"]
-    manual += json.loads(COLLECTOR.read_text(encoding="utf-8"))["entries"]
-    for entry in manual:
-        unknown = set(entry) - MANUAL_KEYS
-        if unknown:
-            raise SystemExit(f"Unknown keys in manual entry {entry.get('id')}: {sorted(unknown)}")
-        records.append({key: value for key, value in entry.items() if key != "src"})
+    return records, report
+
+
+def reuse_listing(previous: dict | None, previous_report: dict, manifest: dict) -> tuple[list[dict], dict]:
+    """The calcuseum rows of the previous catalogue, if it was built from exactly the pinned pages."""
+    if previous is None:
+        raise SystemExit("--reuse-pinned-listing needs the previous data/catalogue.json")
+    pinned = [{"url": f["url"], "sha256": f["sha256"]} for f in manifest["files"]]
+    if previous.get("source", {}).get("files") != pinned or previous["source"].get("retrieved") != manifest["retrieved"]:
+        raise SystemExit("data/catalogue.json was not built from the pages pinned in data/source-manifest.json: "
+                         "run a full build with data/source/*.htm instead of --reuse-pinned-listing.")
+    missing = [key for key in LISTING_REPORT_KEYS if key not in previous_report]
+    if missing:
+        raise SystemExit(f"data/catalogue-report.json lacks {missing}: run a full build instead of --reuse-pinned-listing.")
+    records = [record for record in previous["calculators"] if not record["id"].startswith("m-")]
+    report = {"rows": previous_report["rows"], "selected": 0, "yearUnknown": previous_report["yearUnknown"],
+              "yearRejected": list(previous_report["yearRejected"]), "excludedPrefixes": dict(previous_report["excludedPrefixes"])}
+    return records, report
+
+
+def add_entries(records: list[dict], report: dict) -> tuple[list[dict], dict]:
+    """Hand-added, collector and contributed entries, after the calcuseum rows."""
+    sources = [(MANUAL, MANUAL_KEYS), (COLLECTOR, MANUAL_KEYS)]
+    if CONTRIBUTED.exists():
+        sources.append((CONTRIBUTED, CONTRIBUTED_KEYS))
+    for path, allowed in sources:
+        for entry in json.loads(path.read_text(encoding="utf-8"))["entries"]:
+            unknown = set(entry) - allowed
+            if unknown:
+                raise SystemExit(f"Unknown keys in {path.name} entry {entry.get('id')}: {sorted(unknown)}")
+            if path == CONTRIBUTED and not (isinstance(entry.get("issue"), int) and entry["issue"] > 0 and entry.get("src")):
+                raise SystemExit(f"Contributed entry {entry.get('id')} needs its issue number and sources")
+            records.append({key: value for key, value in entry.items() if key not in ("src", "issue")})
     report["selected"] = len(records)
     return records, report
 
@@ -298,17 +340,22 @@ def stamp_version(html: str) -> str:
     return version
 
 
-def main() -> int:
-    paths = verify_sources()
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if args not in ([], ["--reuse-pinned-listing"]):
+        raise SystemExit("Usage: generate-catalogue.py [--reuse-pinned-listing]")
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     # Derived from the retrieval date, so the same pinned input always gives the same output.
     max_year = int(manifest["retrieved"][:4]) + 1
-    records, report = build(paths, max_year)
+    previous = json.loads(CATALOGUE.read_text(encoding="utf-8")) if CATALOGUE.exists() else None
+    previous_report = json.loads(REPORT.read_text(encoding="utf-8")) if REPORT.exists() else {}
+    if args:
+        records, report = add_entries(*reuse_listing(previous, previous_report, manifest))
+    else:
+        records, report = build(verify_sources(), max_year)
     counts = validate(records, max_year)
     config = load_aliases(ALIASES)
     aliases = config["aliases"]
-    previous = json.loads(CATALOGUE.read_text(encoding="utf-8")) if CATALOGUE.exists() else None
-    previous_report = json.loads(REPORT.read_text(encoding="utf-8")) if REPORT.exists() else {}
     new_ids = {record["id"] for record in records}
     validate_aliases(aliases, new_ids, {c["id"] for c in previous["calculators"]} if previous else set(),
                      previous.get("aliases", {}) if previous else {}, config["approvedMerges"])

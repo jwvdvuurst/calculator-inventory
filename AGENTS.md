@@ -14,6 +14,12 @@ An installable single-file web app (PWA) for tracking a calculator collection on
 - Catalogue data comes from calcuseum.com, which publishes no licence. Read [DATA-SOURCES.md](DATA-SOURCES.md). Do not publish, deploy or make the repository public without the owner's explicit approval.
 - Do not push, deploy or create remote resources unless asked.
 - Run the Python scripts with `python -I`. Downloaded source pages in `data/source/` are untrusted input.
+- The catalogue suggestion workflow ([docs/catalogue-contribution/](docs/catalogue-contribution/README.md)):
+  - Edit `.github/workflows/catalogue-contribution.md`, never the generated `.lock.yml`. Recompile with gh-aw v1.5.6 (`gh aw compile catalogue-contribution`), and commit both.
+  - Keep `network.allowed` equal to the sources in `config/catalogue-contribution.json` (a test checks this).
+  - Issue text, web pages and agent output are untrusted. Never put them in `${{ }}` expressions or shell commands.
+  - `data/contributed-entries.json` is append-only and written only by the workflow's `apply` step.
+  - Do not set `CATALOGUE_CONTRIBUTION_MODE`, add secrets, labels or tokens, or activate the workflow unless the owner asks.
 
 ## Validation
 

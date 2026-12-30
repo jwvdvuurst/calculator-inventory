@@ -4,6 +4,34 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-30: AI-assisted check of catalogue suggestions (branch `feature/catalogue-contribution-workflow`)
+
+A gh-aw workflow checks suggestion issues with a read-only Copilot agent. Deterministic code checks the agent's proposal again and decides. Only verified, new models become a pull request for the maintainer, and only after activation. See [docs/catalogue-contribution/](catalogue-contribution/README.md). Tools: Python 3.13.5, Node.js 22.23.4, gh-aw v1.5.6 (windows-amd64, SHA-256 checked).
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Python tests | 126/126: 42 catalogue and generator (6 new, `--reuse-pinned-listing`), 84 contribution (new) | pass |
+| Guard evaluations (`evals.py guard`, also inside the Python tests) | 19/19 cases. Known-fail check: with an evidence checker that trusts the agent, 3 cases fail as they should | pass |
+| Live grader on hand-made results | Passes a good run; fails false acceptance, a missed duplicate, invalid output and empty input | pass |
+| Browser tests | 83/83 (app unchanged) | pass |
+| Generator, full run and `--reuse-pinned-listing` | Both reproduce the committed `data/catalogue.json`, `data/catalogue-report.json`, `index.html` and `sw.js` byte for byte | pass |
+| `gh aw compile catalogue-contribution` | 0 errors, 0 warnings; recompiling gives a byte-identical lock file | pass |
+| `gh aw compile --strict --validate --no-emit` | Succeeded | pass |
+| `actionlint`, `shellcheck`, `zizmor` through `gh aw compile` | Reported success, but Docker was not running, so the scanners did not run | not-run |
+| Static review of the lock file | Agent job: `contents: read`, `issues: read`; write permissions only in `submit_verification`, which needs threat detection to succeed; no `${{ }}` inside this workflow's own `run:` scripts | pass |
+| Workflow on GitHub: triggers, role check, Copilot, firewall, threat detection, comment, branch, PR, assignee | Not activated: no `COPILOT_GITHUB_TOKEN`, labels or variable; `gh` not signed in | not-run |
+| Live evaluation (`dataset.json`, 23 cases) | Needs the activated workflow and Copilot requests | not-run |
+| CI workflow `catalogue-validation.yml` on GitHub | Not pushed | not-run |
+| Independent or adversarial review of `catalogue_contribution.py` and the workflow | Not done | not-run |
+
+Not verified:
+
+- the gh-aw runtime, as opposed to the compiled configuration;
+- how Copilot behaves on real suggestions and real pages;
+- whether the trusted sites answer the evidence checks from GitHub's runners (some sites block automated clients);
+- PRs opened with `GITHUB_TOKEN` versus `CATALOGUE_PR_TOKEN`;
+- the cost per run.
+
 ## Change of 2026-12-29: suggest added calculators for the catalogue
 
 Manage → ‘Suggest for the catalogue’ lists the calculators the user added, with tick boxes. ‘Open on GitHub’ opens the repository's new issue form [.github/ISSUE_TEMPLATE/calculator-suggestion.yml](../.github/ISSUE_TEMPLATE/calculator-suggestion.yml), filled in through the address (title, and one line per calculator: brand | model | year | type); ‘Copy as text’ copies the same lines. The app makes no request: the user submits the form on GitHub.

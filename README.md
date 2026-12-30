@@ -32,9 +32,12 @@ sw.js                    service worker: offline start and updates
 manifest.webmanifest     app name, icons, standalone display
 icon-192.png, icon-512.png
 data/                    generated catalogue and report, source manifest, alias map, hand-added entries
-scripts/                 fetch, promote, collector-list import, catalogue and icon generators (Python standard library)
+scripts/                 fetch, promote, collector-list import, catalogue and icon generators, suggestion checker (Python standard library)
+config/, schemas/        configuration and data contracts of the catalogue suggestion workflow
+evals/                   evaluations of the catalogue suggestion workflow
+.github/                 issue form, workflows (CI, catalogue suggestion check), agent and skill for the suggestion check
 tests/                   data and static tests (Python), browser tests (Node + Playwright)
-docs/                    architecture, validation, Android installation guide
+docs/                    architecture, validation, Android installation guide, catalogue suggestion workflow, decision records
 DATA-SOURCES.md          provenance and terms of the catalogue data
 ```
 
@@ -62,6 +65,16 @@ Host the five files on any static HTTPS host and keep the address the same, beca
 Existing collections are kept. When calcuseum renames a model's identifier, add `"old": "new"` to `aliases` in `data/aliases.json`. The app then moves the user's marks, corrections and details to the new identifier, after saving a copy of the old record. A model that disappears without an alias (listed under `approvedRemovals`) stays stored, but it is not counted. See [DATA-SOURCES.md](DATA-SOURCES.md#updating-the-catalogue).
 
 Run `generate-catalogue.py` after **any** change to the inline script or style, the manifest or the icons. Otherwise the CSP blocks the changed code, or installed apps keep the old version. The tests check this.
+
+## Catalogue suggestions
+
+In the app, **Manage → Suggest for the catalogue** opens a GitHub issue form with the calculators the user added. A GitHub Agentic Workflow can check these suggestions:
+
+- a read-only Copilot agent researches them;
+- deterministic code checks its evidence and rechecks the catalogue for duplicates;
+- only verified new models are proposed as a pull request, which the owner reviews and merges.
+
+The workflow is **not activated**. It needs a Copilot licence and token, and explicit activation steps. See [docs/catalogue-contribution/](docs/catalogue-contribution/README.md).
 
 ## Tests
 

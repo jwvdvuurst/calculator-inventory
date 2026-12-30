@@ -1,0 +1,4 @@
+{
+ "note": "Calculators verified from catalogue suggestion issues. Written only by scripts/catalogue_contribution.py apply, which appends and never edits or removes an entry; a maintainer merges each addition through a reviewed pull request. src lists the evidence pages that were checked; issue is the suggestion issue. See docs/catalogue-contribution/README.md.",
+ "entries": []
+}

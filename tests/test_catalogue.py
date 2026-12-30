@@ -405,6 +405,82 @@ class RefreshTests(unittest.TestCase):
                 self.gen.load_aliases(path)
 
 
+class ReuseListingTests(unittest.TestCase):
+    """--reuse-pinned-listing: the mode the catalogue suggestion workflow uses on a runner without data/source/."""
+
+    OUTPUTS = ("index.html", "sw.js", "data/catalogue.json", "data/catalogue-report.json")
+
+    def sandbox(self, with_sources: bool = False) -> Path:
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        (tmp / "scripts").mkdir()
+        shutil.copyfile(ROOT / "scripts" / "generate-catalogue.py", tmp / "scripts" / "generate-catalogue.py")
+        ignore = ["source.candidate", "*.candidate.json"] + ([] if with_sources else ["source"])
+        shutil.copytree(ROOT / "data", tmp / "data", ignore=shutil.ignore_patterns(*ignore))
+        for name in DEPLOYED:
+            shutil.copyfile(ROOT / name, tmp / name)
+        return tmp
+
+    def generate(self, tmp: Path, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-I", str(tmp / "scripts" / "generate-catalogue.py"), *args],
+                              capture_output=True, text=True, encoding="utf-8")
+
+    def test_without_source_pages_it_reproduces_the_repository(self) -> None:
+        tmp = self.sandbox()
+        run = self.generate(tmp, "--reuse-pinned-listing")
+        self.assertEqual(run.returncode, 0, run.stderr + run.stdout)
+        for name in self.OUTPUTS:
+            self.assertEqual((tmp / name).read_bytes(), (ROOT / name).read_bytes(), name)
+
+    def test_a_contributed_entry_is_added_after_the_others(self) -> None:
+        tmp = self.sandbox()
+        entry = {"id": "m-casio-fx-991es-plus", "b": "casio", "m": "fx-991ES PLUS", "src": "https://www.datamath.org/x.htm", "issue": 7}
+        (tmp / "data" / "contributed-entries.json").write_text(json.dumps({"note": "n", "entries": [entry]}), encoding="utf-8")
+        run = self.generate(tmp, "--reuse-pinned-listing")
+        self.assertEqual(run.returncode, 0, run.stderr + run.stdout)
+        catalogue = json.loads((tmp / "data" / "catalogue.json").read_text(encoding="utf-8"))
+        self.assertEqual(catalogue["calculators"][-1], {"id": "m-casio-fx-991es-plus", "b": "casio", "m": "fx-991ES PLUS"})
+        report = json.loads((tmp / "data" / "catalogue-report.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["refresh"]["added"], ["m-casio-fx-991es-plus"])
+        self.assertEqual(report["refresh"]["removed"], [])
+        self.assertIn('"m-casio-fx-991es-plus"', (tmp / "index.html").read_text(encoding="utf-8"))
+
+    def test_contributed_entries_need_issue_and_sources_and_known_keys(self) -> None:
+        for entry in ({"id": "m-casio-x", "b": "casio", "m": "X", "src": "https://www.datamath.org/x.htm"},
+                      {"id": "m-casio-x", "b": "casio", "m": "X", "issue": 7},
+                      {"id": "m-casio-x", "b": "casio", "m": "X", "src": "https://www.datamath.org/x.htm", "issue": 7, "price": 1}):
+            tmp = self.sandbox()
+            (tmp / "data" / "contributed-entries.json").write_text(json.dumps({"note": "n", "entries": [entry]}), encoding="utf-8")
+            self.assertNotEqual(self.generate(tmp, "--reuse-pinned-listing").returncode, 0, entry)
+
+    def test_refuses_a_catalogue_built_from_other_pages(self) -> None:
+        tmp = self.sandbox()
+        manifest = json.loads((tmp / "data" / "source-manifest.json").read_text(encoding="utf-8"))
+        manifest["files"][0]["sha256"] = "0" * 64
+        (tmp / "data" / "source-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        run = self.generate(tmp, "--reuse-pinned-listing")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("full build", run.stderr + run.stdout)
+
+    def test_unknown_arguments_are_refused(self) -> None:
+        self.assertNotEqual(self.generate(self.sandbox(), "--reuse").returncode, 0)
+
+    @unittest.skipUnless((ROOT / "data" / "source").is_dir(), "the pinned source pages are not present (they are not committed)")
+    def test_reuse_and_full_build_give_the_same_bytes(self) -> None:
+        tmp = self.sandbox(with_sources=True)
+        entry = {"id": "m-casio-fx-991es-plus", "b": "casio", "m": "fx-991ES PLUS", "src": "https://www.datamath.org/x.htm", "issue": 7}
+        (tmp / "data" / "contributed-entries.json").write_text(json.dumps({"note": "n", "entries": [entry]}), encoding="utf-8")
+        snapshot = {name: (tmp / name).read_bytes() for name in self.OUTPUTS}
+        results = []
+        for args in ((), ("--reuse-pinned-listing",)):
+            for name, data in snapshot.items():
+                (tmp / name).write_bytes(data)
+            run = self.generate(tmp, *args)
+            self.assertEqual(run.returncode, 0, run.stderr + run.stdout)
+            results.append({name: (tmp / name).read_bytes() for name in self.OUTPUTS})
+        self.assertEqual(results[0], results[1])
+
+
 @unittest.skipUnless((ROOT / "data" / "source").is_dir(), "the pinned source pages are not present (they are not committed)")
 class ReproducibilityTests(unittest.TestCase):
     def test_generator_output_is_byte_identical_and_matches_the_repository(self) -> None:

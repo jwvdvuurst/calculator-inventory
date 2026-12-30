@@ -1,0 +1,79 @@
+name: Validation
+
+# The repository's required checks: both test suites, and that the compiled agentic workflow matches its
+# source. Runs on every pull request, including the ones the catalogue suggestion workflow opens (those
+# start this workflow only when they were pushed with CATALOGUE_PR_TOKEN; see docs/catalogue-contribution).
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Catalogue, app and contribution tests
+        run: python -I -m unittest discover -s tests -p "test_*.py"
+      - name: The committed catalogue is what the generator makes from the committed inputs
+        run: |
+          python -I scripts/generate-catalogue.py --reuse-pinned-listing
+          git diff --exit-code -- data index.html sw.js
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Install the pinned test dependencies and Chromium
+        working-directory: tests
+        run: |
+          npm ci --ignore-scripts
+          npx --no-install playwright-core install --with-deps chromium
+      - name: Run
+        working-directory: tests
+        run: npm test
+
+  agentic-workflow:
+    name: Agentic workflow lock file is current
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_AW_VERSION: v1.5.6
+      GH_AW_SHA256: 4206106bb8e3e43289a8623f782a89c477c45fd3ab320c1ea59f13fc0fc7a8a6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install gh-aw (pinned version and checksum)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/gh-aw" "https://github.com/github/gh-aw/releases/download/$GH_AW_VERSION/linux-amd64"
+          echo "$GH_AW_SHA256  $RUNNER_TEMP/gh-aw" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/gh-aw"
+      - name: Recompile and compare
+        run: |
+          "$RUNNER_TEMP/gh-aw" compile catalogue-contribution
+          git diff --exit-code -- .github/workflows .github/aw

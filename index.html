@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-G+Ec8pOYBQuXiCN8EnluLrWnDnKWlQ7idYUGLa9TBhM='; style-src 'sha256-dFeKoxkeGieI0B5ykXQ7zylGg8YDPvhrOzFo5QkNh5k='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Li5+5Z1fjS23iB4fApPYrny4JlQOJJwxS/M66ioTWZ4='; style-src 'sha256-cbG3NJnnXWKb8sCU1xd/uDtVekcOZoGRnxtx1U9ZlQw='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="c027008bdb6786b3">
+<meta name="app-version" content="8d0df3f2679d2ec3">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -149,6 +149,8 @@ section.manage { margin-top: 32px; }
 .suggest-list input { width: 22px; height: 22px; margin: 0; flex: none; }
 .actions a.primary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--accent); border-radius: var(--radius);
     background: var(--accent); color: var(--accent-text); font-weight: 600; text-decoration: none; }
+.actions a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--surface); color: var(--text); text-decoration: none; }
 .note { color: var(--muted); font-size: .9rem; }
 textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 8px; }
 .summary { margin: 8px 0; padding-left: 20px; }
@@ -277,15 +279,16 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
 
             <div class="panel" id="suggest">
                 <h3>Suggest for the catalogue</h3>
-                <p>Send calculators you added yourself to the app's maintainer, so a later version of the catalogue can include them. ‘Open on GitHub’ opens a suggestion form filled in with the brand, model, year and type of the calculators you tick, and nothing else from your collection. You check the form and submit it on GitHub; that needs a GitHub account with access to the app's repository. Without one, copy the list and send it to the maintainer another way.</p>
+                <p>Send calculators you added yourself to the app's maintainer, so a later version of the catalogue can include them. ‘Open on GitHub’ opens a suggestion form filled in with the brand, model, year and type of the calculators you tick, and nothing else from your collection; the form sets the label the maintainer's check looks for. It also copies the list, so you can paste it if the form opens empty (as it may in GitHub's own app). You check the form and submit it on GitHub; that needs a GitHub account with access to the app's repository. Without one, copy the list and send it to the maintainer another way.</p>
                 <p class="note" id="suggest-status" aria-live="polite"></p>
                 <fieldset id="suggest-choice" hidden>
                     <legend class="visually-hidden">Calculators to suggest</legend>
                     <ul class="suggest-list" id="suggest-list"></ul>
                 </fieldset>
+                <p class="note" id="suggest-count" hidden></p>
                 <div class="actions" id="suggest-actions" hidden>
-                    <span id="suggest-open"></span>
                     <button type="button" id="suggest-copy">Copy as text</button>
+                    <span id="suggest-open"></span>
                 </div>
                 <div id="suggest-fallback" hidden>
                     <p><label for="suggest-text">Copying is not available here. Select and copy this text:</label></p>
@@ -316,7 +319,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
 
             <div class="panel">
                 <h3>Good to know</h3>
-                <p>Your collection is stored only in this browser on this device, for this web address. The app sends nothing to the internet; ‘Suggest for the catalogue’ only opens a form on GitHub, which sends something only when you submit it there. The search links on wishlist items open the marketplace's own website; in the installed app on Android, links open in your browser (or the site's own app), not inside this app.</p>
+                <p>Your collection is stored only in this browser on this device, for this web address. The app sends nothing to the internet; ‘Suggest for the catalogue’ and ‘Create an issue’ only open a form on GitHub, which sends something only when you submit it there, and ‘Email’ only opens your email app. The search links on wishlist items open the marketplace's own website; in the installed app on Android, links open in your browser (or the site's own app), not inside this app.</p>
                 <p>Install the app from Chrome's menu (Install app, or Add to Home screen) and always open it from its icon. Do not use it in an Incognito tab: Chrome deletes the data when the tab closes.</p>
                 <p>Android or Chrome can delete website data, for example when you clear browsing data. Export a backup regularly.</p>
                 <p>Missing a model? Use ‘Add a calculator’ above the list. Calculators you add are stored with your collection and included in backups; ‘Find year’ searches the web for when one was introduced.</p>
@@ -324,6 +327,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 <p>Catalogue: the CALCUSEUM listing of vintage electronic calculators (calcuseum.com); the Curta entries and 23 recent models were added by hand (sources: the manufacturers' product pages, calculator.org, datamath.org and vcalc.net); further models and brands from a collector's list compiled from calculator-museum.nl, oldcalculatormuseum.com, vintage-calculators.nl, electronixandmore.com and datamath.org. Brand names are trademarks of their owners; this app is not affiliated with them or with calcuseum.</p>
                 <p class="note" id="catalogue-version"></p>
                 <p class="note" id="author">Made by John van der Vuurst. Source code: </p>
+                <div class="actions" id="contact"></div>
             </div>
 
             <div class="panel" id="recovery" hidden>
@@ -2257,6 +2261,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         /** Fixed address; the calculators go only into the encoded query. Keep TEMPLATE and FIELD in step with the form. */
         FORM: "https://github.com/jwvdvuurst/calculator-inventory/issues/new",
         TEMPLATE: "calculator-suggestion.yml",
+        /** The footer's contact address (a mailto: link, so it is not one of Platform's checked web links). */
+        EMAIL: "jwvdvuurst@gmail.com",
         FIELD: "calculators",
         /** Longer addresses may be cut off or refused (GitHub, browsers, Android intents); stay well below 8,000 characters. */
         MAX_URL: 6000,
@@ -2309,6 +2315,9 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         $("suggest-choice").hidden = $("suggest-actions").hidden = !added.length;
         const chosen = added.filter(function (c) { return !skip.has(c.id); });
         const url = chosen.length ? Suggest.url(chosen) : null;
+        $("suggest-count").hidden = !added.length;
+        $("suggest-count").textContent = chosen.length + " of " + added.length + " selected for suggesting" +
+            (chosen.length > Suggest.MAX_CALCS ? " (at most " + Suggest.MAX_CALCS + ")" : "");
         $("suggest-open").replaceChildren();
         if (!added.length) {
             $("suggest-status").textContent = "You have not added any calculators yourself. Use ‘Add a calculator’ above the list for a model that is missing.";
@@ -2326,6 +2335,16 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             $("suggest-open").append(link);
         }
         $("suggest-copy").disabled = !chosen.length;
+    }
+
+    /** 'Open on GitHub' also copies the list: GitHub's own app may open an empty form, and then the user can paste it. */
+    function copyOnOpen(event) {
+        if (!(event.target instanceof Element) || !event.target.closest("a")) { return; }
+        const chosen = Suggest.added(State.catalogue).filter(function (c) { return !State.suggestSkip.has(c.id); });
+        if (!chosen.length || !navigator.clipboard || !window.isSecureContext) { return; }
+        navigator.clipboard.writeText(Suggest.text(chosen)).then(function () {
+            $("suggest-status").textContent = "The list is also copied: if the form on GitHub is empty, paste it into the Calculators field.";
+        }, function () { /* the form is filled in through the address; copying is only a help */ });
     }
 
     async function copySuggestion() {
@@ -2971,6 +2990,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             suggestPanel();
         });
         $("suggest-copy").addEventListener("click", copySuggestion);
+        $("suggest-open").addEventListener("click", copyOnOpen);
         $("export").addEventListener("click", function () { exportCollection(false); });
         $("export-download").addEventListener("click", function () { exportCollection(true); });
         $("export-list").addEventListener("click", function () { exportList(false); });
@@ -2992,6 +3012,11 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         ["custom-brand", "custom-model"].forEach(function (id) { $(id).addEventListener("input", updateYearSearch); });
         // Made with externalLink, so it opens like the other links (and the markup holds no remote address).
         $("author").append(externalLink("github.com/jwvdvuurst/calculator-inventory", "https://github.com/jwvdvuurst/calculator-inventory"));
+        const issue = externalLink("Create an issue", "https://github.com/jwvdvuurst/calculator-inventory/issues/new", "on GitHub");
+        issue.classList.add("button");
+        const mail = el("a", "button", "Email " + Suggest.EMAIL);
+        mail.href = "mailto:" + Suggest.EMAIL;
+        $("contact").append(issue, mail);
         $("custom-dialog").addEventListener("close", function () { State.editing = null; });
         window.addEventListener("storage", onStorageEvent);
         backupReminder();

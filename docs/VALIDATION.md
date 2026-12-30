@@ -4,6 +4,22 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-30: CI fixes after the first runs on GitHub
+
+The first GitHub runs of the *Validation* workflow (run 52728000012) showed two problems:
+
+- **The collector list hash failed on Linux** (`test_collector_list_entries`). The recorded SHA-256 was computed from a Windows checkout, where git had written `data/collector-list.csv` with CRLF line endings; the repository and Linux have LF. `.gitattributes` now pins `*.csv` to LF, and the hash was re-recorded from the LF bytes. The 330 entries are unchanged, and so is the generated catalogue.
+- **Playwright 1.57.0 cannot install Chromium on `ubuntu-latest`**, which is now Ubuntu 26.04. The browser job and the suggestion workflow's `submit_verification` job are pinned to `ubuntu-24.04`. The lock file was recompiled.
+
+The *Catalogue suggestion check* run 52730276371, started by an issue event on `main`, stopped at *Validate COPILOT_GITHUB_TOKEN secret* before any AI step. That is the expected behaviour until the secret is added (activation step 3).
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Python tests, with the CSV checked out as LF (as on Linux) | 126/126 | pass |
+| Generator | No change to the committed catalogue, `index.html` or `sw.js` | pass |
+| `gh aw compile`, strict validation | 0 warnings | pass |
+| Both fixes on GitHub's runners | Not observed yet | not-run |
+
 ## Change of 2026-12-30: AI-assisted check of catalogue suggestions (branch `feature/catalogue-contribution-workflow`)
 
 A gh-aw workflow checks suggestion issues with a read-only Copilot agent. Deterministic code checks the agent's proposal again and decides. Only verified, new models become a pull request for the maintainer, and only after activation. See [docs/catalogue-contribution/](catalogue-contribution/README.md). Tools: Python 3.13.5, Node.js 22.23.4, gh-aw v1.5.6 (windows-amd64, SHA-256 checked).

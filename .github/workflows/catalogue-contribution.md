@@ -114,7 +114,8 @@ safe-outputs:
   jobs:
     submit-verification:
       description: "Submit the verification proposal for this catalogue suggestion. Call exactly once, with the whole proposal as one JSON string that matches schemas/verification-proposal.schema.json."
-      runs-on: ubuntu-latest
+      # playwright-core 1.57.0 (tests/package-lock.json) cannot install Chromium on ubuntu-latest (26.04). Keep 24.04 until Playwright is upgraded.
+      runs-on: ubuntu-24.04
       output: "Proposal received. Deterministic checks decide the outcome; you are done."
       permissions:
         contents: write

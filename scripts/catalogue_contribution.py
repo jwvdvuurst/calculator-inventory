@@ -47,7 +47,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urljoin, urlsplit
 
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.1.0"
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "config" / "catalogue-contribution.json"
 PROPOSAL_SCHEMA = ROOT / "schemas" / "verification-proposal.schema.json"
@@ -63,6 +63,8 @@ BRANCH_PATTERN = re.compile(r"^catalogue/issue-([1-9][0-9]{0,8})$")
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
 LOGIN_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 HOST_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+REGISTER_FORMATS = ("name-per-line", "year-brand-model")
+REGISTER_YEAR_LINE = re.compile(r"^(?:1[6-9][0-9]{2}|20[0-9]{2})\??\s+(.+)$")
 
 
 class ContributionError(Exception):
@@ -94,6 +96,12 @@ def load_config(path: Path = CONFIG) -> dict:
             raise ContributionError(f"invalid source {source!r}")
     if not LOGIN_PATTERN.fullmatch(config["maintainer"]):
         raise ContributionError("invalid maintainer login")
+    policy = SourcePolicy(config)
+    for register in config.get("brandRegisters", {}).get("pages", []):
+        source = policy.classify(register.get("url", ""))
+        if (not policy.fetchable(register.get("url", "")) or source is None or source["archived"]
+                or register.get("family") != source["family"] or register.get("format") not in REGISTER_FORMATS):
+            raise ContributionError(f"invalid brand register {register!r}")
     return config
 
 
@@ -387,12 +395,13 @@ def prepare(issue: dict, config: dict, index: CatalogueIndex, brands: BrandTable
     seen: dict[tuple[str, str], int] = {}
     for i, line in enumerate(lines):
         submitted, problem = parse_line(line, limits)
-        entry = {"index": i, "submitted": submitted, "brandCode": None, "status": "NEEDS_RESEARCH", "reason": "",
-                 "matches": [], "possibleDuplicates": []}
+        entry = {"index": i, "submitted": submitted, "brandCode": None, "unknownBrand": False, "status": "NEEDS_RESEARCH",
+                 "reason": "", "matches": [], "possibleDuplicates": []}
         if problem is None:
             code = brands.resolve(submitted["brand"])
             entry["brandCode"] = code
             if code is None:
+                entry["unknownBrand"] = True
                 hint = brands.suggestion(submitted["brand"])
                 problem = ("the brand is not one the catalogue covers" + (f" (did you mean {hint}?)" if hint else "")
                            + "; adding a brand needs a change to the app, which the maintainer makes by hand")
@@ -687,6 +696,8 @@ class Evaluator:
             result["agentStatus"] = proposed["status"]
             result["agentSummary"] = clip(proposed["reasoningSummary"], 300)
             result["warnings"] += [clip(w, 200) for w in proposed.get("warnings", [])]
+        if line["status"] == "REJECTED" and line.get("unknownBrand"):
+            return self.new_brand(line, proposed, result)
         if line["status"] in ("DUPLICATE", "REJECTED"):
             result["status"], result["reason"] = line["status"], line["reason"]
             if proposed is not None and proposed["status"] != line["status"]:
@@ -710,6 +721,42 @@ class Evaluator:
         result["reason"] = {"UNCERTAIN": "not enough reliable evidence was found", "CONFLICTING": "the sources contradict each other",
                             "REJECTED": "outside the catalogue's scope or not a calculator", "ERROR": "the research could not be completed"}[status]
         return result
+
+    def new_brand(self, line: dict, proposed: dict | None, result: dict) -> dict:
+        """A brand the app does not have: looked up in the brand registers. Listed: UNCERTAIN for the maintainer; never VERIFIED."""
+        brand = line["submitted"]["brand"]
+        checks = [self.check_register(page, brand) for page in self.config.get("brandRegisters", {}).get("pages", [])]
+        result["evidence"] = checks
+        listed = [c for c in checks if c["confirmed"]]
+        if listed:
+            result["status"] = "UNCERTAIN"
+            result["reason"] = ("a brand the app does not have yet, listed as a calculator brand by "
+                                + ", ".join(c["family"] for c in listed)
+                                + "; the maintainer can add the brand and this model by hand (the model itself was not checked)")
+        else:
+            result["status"], result["reason"] = "REJECTED", line["reason"]
+            if checks and all(c["check"] in EvidenceFetcher.TRANSIENT or c["check"] in ("address-refused", "check-budget-exhausted")
+                              for c in checks):
+                result["warnings"].append("the brand lists could not be read (network problem); run the check again to look the brand up")
+        if proposed is not None and proposed["status"] != result["status"]:
+            result["warnings"].append(f"the agent said {proposed['status']}; the deterministic check decides {result['status']}")
+        return result
+
+    def check_register(self, register: dict, brand: str) -> dict:
+        url = register["url"]
+        source = self.policy.classify(url)
+        check = {"url": url, "tier": source["tier"] if source else None, "family": register["family"], "sourceType": "brand-register",
+                 "confirmed": False, "check": "", "manufacturer": False, "model": False, "year": False, "category": False, "quoteText": ""}
+        page = self.fetch(url)
+        if not page.ok:
+            check["check"] = page.error
+            return check
+        line = brand_listed(page.text, brand, register["format"])
+        if line is None:
+            check["check"] = "brand-not-listed"
+            return check
+        check.update(confirmed=True, check="brand-listed", manufacturer=True, quoteText=clip(line, 200))
+        return check
 
     def verified(self, line: dict, proposed: dict, result: dict) -> dict:
         def downgrade(status: str, reason: str) -> dict:
@@ -823,6 +870,26 @@ class Evaluator:
             code in source.get("brands", []) or any(len(alias) >= 4 and alias in page_key for alias in aliases)
             or any(alias + model_key in quote_key for alias in aliases))
         return check
+
+
+def brand_listed(text: str, brand: str, register_format: str) -> str | None:
+    """The line of a brand register that lists the brand, or None. Whole names only: "Omron" does not match "Omronix"."""
+    wanted = compact(brand)
+    if len(wanted) < 2:
+        return None
+    words = [w for w in (compact(w) for w in normalise_text(brand).split()) if w]
+    for raw in text.splitlines():
+        line = re.sub(r"\s+", " ", raw).strip()
+        if not line:
+            continue
+        if register_format == "name-per-line":
+            if compact(line) == wanted:
+                return line
+        else:
+            match = REGISTER_YEAR_LINE.match(line)
+            if match and [w for w in (compact(w) for w in match.group(1).split()) if w][:len(words)] == words:
+                return line
+    return None
 
 
 def pending_entries(open_prs: list[dict], own_issue: int, root: Path, brands: BrandTable, git: Callable | None = None) -> dict[tuple[str, str], int]:
@@ -1059,6 +1126,9 @@ def render_report(result: dict, config: dict, pr_url: str | None = None, pr_note
                 why += " — " + ", ".join(link(c["url"], policy) for c in confirmed)
             if entry["status"] == "DUPLICATE" and entry["matches"]:
                 why += " — " + ", ".join(md(f"{m['model']} ({m['id']})") for m in entry["matches"][:3])
+            listed = [c for c in entry["evidence"] if c["confirmed"] and c["sourceType"] == "brand-register"]
+            if entry["status"] == "UNCERTAIN" and listed:
+                why += " — " + ", ".join(link(c["url"], policy) for c in listed)
             if entry["status"] == "UNCERTAIN" and entry["matches"]:
                 why += " — similar: " + ", ".join(md(f"{m['model']} ({m['id']})") for m in entry["matches"][:3])
             lines.append(f"| {entry['index'] + 1} | {md(entry['submitted']['brand'])} | {md(entry['submitted']['model'])} | "

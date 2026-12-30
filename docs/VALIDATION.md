@@ -4,6 +4,28 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-30: brand registers for brands the app does not have
+
+A suggestion line whose brand the app does not have (such as OMRON 8PM on issue #6) was `REJECTED`. Now `process` looks the brand up in three brand registers, configured under `brandRegisters`:
+
+- [calculator.org's manufacturer list](https://www.calculator.org/ManufacturerList.html): the brand must be a whole line;
+- the [UvA computer museum's calculator list](https://ub.fnwi.uva.nl/computermuseum/calclist.html) and the [Stuttgart computer museum's collection](https://computermuseum.informatik.uni-stuttgart.de/cm003_en.html): a line must start with a year, then the brand.
+
+If any register lists the brand, the line becomes `UNCERTAIN` with the register as linked evidence, and the maintainer can add the brand by hand. Otherwise it stays `REJECTED`. It is never `VERIFIED`, because a new brand needs an app change that the workflow may not make.
+
+The two museum hosts are new tier-2 sources (`ub.fnwi.uva.nl`, `computermuseum.informatik.uni-stuttgart.de`). They are in the firewall allowlist, and the lock file was recompiled. The brief has a new field `unknownBrand`. Tool version 1.1.0; skill version 1.2.0. The agent's instructions do not change: it still copies `REJECTED` for these lines.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| The three pages answer the workflow's user agent | 200 for each, from a workstation | pass |
+| Matcher on the downloaded pages | Omron, Olympia, Facit, Busicom, Anita and others found. Omronix, Om, Acme and an injected phrase not found. Wang is not a whole line on calculator.org, but both museum lists have it | pass |
+| Python tests | 139/139 (9 new: listed, never verified, year-line rule, unlisted, network failure, no lookup for known brands or bad lines, each page once, register must be a trusted non-archived page) | pass |
+| Guard evaluations | 19/19 | pass |
+| Browser tests | 83/83 (the app did not change) | pass |
+| gh aw compile v1.5.6 | 0 warnings; only the allowlist and front-matter hash changed in the lock file | pass |
+| Live check with the real fetcher | OMRON → `UNCERTAIN` (calculator.org); Facit → `UNCERTAIN` (all three); Acme → `REJECTED`; 3 HTTP requests | pass |
+| From GitHub's runners | Not run: needs a dry run after merging | not-run |
+
 ## Run of 2026-12-30: second dry run; the workflow is used for triage
 
 **Second dry run on GitHub** (run 52751737980, on `main` at `7f19f9e`, the same test issue #6, mode `dry-run`). Every job succeeded. Nothing was posted on the issue and no pull request was opened (checked: the issue has no comments). Result:

@@ -18,7 +18,7 @@
    "type": "array", "maxItems": 20,
    "items": {
     "type": "object", "additionalProperties": false,
-    "required": ["index", "submitted", "brandCode", "status", "reason", "matches", "possibleDuplicates"],
+    "required": ["index", "submitted", "brandCode", "unknownBrand", "status", "reason", "matches", "possibleDuplicates"],
     "properties": {
      "index": {"type": "integer", "minimum": 0, "maximum": 19},
      "submitted": {
@@ -26,6 +26,7 @@
       "properties": {"brand": {"type": "string", "maxLength": 40}, "model": {"type": "string", "maxLength": 60}, "year": {"type": "string", "maxLength": 4}, "type": {"type": "string", "maxLength": 40}}
      },
      "brandCode": {"type": ["string", "null"]},
+     "unknownBrand": {"type": "boolean"},
      "status": {"enum": ["NEEDS_RESEARCH", "DUPLICATE", "REJECTED"]},
      "reason": {"type": "string", "maxLength": 300},
      "matches": {"type": "array"},

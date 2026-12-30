@@ -64,8 +64,18 @@
   {"domain": "rskey.org", "tier": 2, "family": "rskey"},
   {"domain": "calculator.org", "tier": 3, "family": "calculator-org"},
   {"domain": "wikipedia.org", "tier": 3, "family": "wikipedia"},
-  {"domain": "hpcalc.org", "tier": 3, "family": "hpcalc"}
+  {"domain": "hpcalc.org", "tier": 3, "family": "hpcalc"},
+  {"domain": "ub.fnwi.uva.nl", "tier": 2, "family": "uva-computermuseum"},
+  {"domain": "computermuseum.informatik.uni-stuttgart.de", "tier": 2, "family": "stuttgart-computermuseum"}
  ],
+ "brandRegisters": {
+  "note": "Pages that list calculator brands. A line rejected only because its brand is not in the app is checked against them by the deterministic step: if a register lists the brand, the line becomes UNCERTAIN (the maintainer can add the brand by hand), otherwise it stays REJECTED. A listed brand is never VERIFIED, because a new brand needs a change to the app. format name-per-line: the brand is a whole line of the page; year-brand-model: a line starts with a year, then the brand.",
+  "pages": [
+   {"url": "https://www.calculator.org/ManufacturerList.html", "family": "calculator-org", "format": "name-per-line"},
+   {"url": "https://ub.fnwi.uva.nl/computermuseum/calclist.html", "family": "uva-computermuseum", "format": "year-brand-model"},
+   {"url": "https://computermuseum.informatik.uni-stuttgart.de/cm003_en.html", "family": "stuttgart-computermuseum", "format": "year-brand-model"}
+  ]
+ },
  "archiveHosts": ["web.archive.org"],
  "allowedChangedFiles": [
   "data/contributed-entries.json",

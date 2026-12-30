@@ -19,6 +19,8 @@ The list the checker enforces is `sources` in [config/catalogue-contribution.jso
 | 2 | calcuseum.com | calcuseum | The catalogue's own primary listing |
 | 2 | ~~hpmuseum.org~~ | hpmuseum | **Refuses automated access** (`automatedAccess: false`): not usable, not even archived |
 | 2 | rskey.org | rskey | Programmable and scientific calculators |
+| 2 | ub.fnwi.uva.nl | uva-computermuseum | The University of Amsterdam's computer museum: one page, `computermuseum/calclist.html`, with year, brand and model of each calculator it holds (mostly 1940s to 1980s) |
+| 2 | computermuseum.informatik.uni-stuttgart.de | stuttgart-computermuseum | The University of Stuttgart's computer museum: its collection list `cm003_en.html` (year, brand, model), linking to pages per machine |
 | 3 | calculator.org, wikipedia.org, hpcalc.org | own families | Finding sources; not counted for acceptance |
 | archive | web.archive.org | the archived site | Manufacturer pages that are no longer online: `https://web.archive.org/web/<timestamp>/<original URL>` |
 
@@ -36,6 +38,7 @@ Observed from GitHub's runners and from a workstation on 2026-12-30:
 - **datamath.org:** model pages are grouped by type, for example `https://www.datamath.org/Graphing/TI-84PLUS_CSE.htm`. The index pages (`Album_Graph.htm`, `Index_Album.htm`) link to them.
 - **calculator.org** (tier 3): model pages such as `https://www.calculator.org/calculators/Casio_fx-9860GII.html` often link to the manufacturer and the museums. Use them to find tier 1–2 pages, not as evidence.
 - **Wikipedia** (tier 3): the references at the bottom of an article often lead to the manufacturer or a museum.
+- **Brands the app does not have** are `REJECTED` in the brief: copy that. The checker itself looks the brand up in the brand registers (calculator.org's manufacturer list and the two university museum lists) and may change the line to `UNCERTAIN` for the maintainer. Do not research those lines.
 - Report a source you could not reach under `unavailable`. That is not evidence that the model does not exist.
 
 Notes:

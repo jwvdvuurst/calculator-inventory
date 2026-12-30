@@ -3,7 +3,7 @@ name: calculator-verification
 description: "Use when checking whether a suggested calculator (brand and model) really exists or existed and whether its year and type can be confirmed, for the calculator inventory catalogue. Produces one structured, evidence-backed outcome per suggested line for the deterministic checker. Not for editing the catalogue, judging prices or condition, or correcting existing catalogue entries."
 agents: [catalogue-verifier]
 metadata:
-  version: 1.1.0
+  version: 1.2.0
   owner: jwvdvuurst
   compatibility: provider-neutral Markdown skill; used by the GitHub Agentic Workflow catalogue-contribution
 ---

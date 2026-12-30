@@ -82,6 +82,10 @@ network:
     - "*.wikipedia.org"
     - "hpcalc.org"
     - "*.hpcalc.org"
+    - "ub.fnwi.uva.nl"
+    - "*.ub.fnwi.uva.nl"
+    - "computermuseum.informatik.uni-stuttgart.de"
+    - "*.computermuseum.informatik.uni-stuttgart.de"
     - "web.archive.org"
 tools:
   web-fetch:

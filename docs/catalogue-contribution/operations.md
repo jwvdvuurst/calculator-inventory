@@ -91,6 +91,7 @@ You can edit the PR branch before merging, for example to add a form or tags. Cl
 The workflow is used for triage (decision of 2026-12-30). Most real models come back `UNCERTAIN`, so read the report as a work list:
 
 - `DUPLICATE`, `REJECTED` and malformed lines: answer the suggester from the report; nothing to add.
+- `UNCERTAIN` for a brand the app does not have yet, listed by a brand register: decide whether the brand belongs in the collection. Adding it is a change to the app: the brand table in `index.html`, the generator, `brands` in the configuration and the tests. Then add the model to [data/manual-entries.json](../../data/manual-entries.json).
 - `UNCERTAIN`: the reason and links say what was found and what was missing. They show the year conflicts, the near-miss model names and which single sources confirmed the model. Finish the research yourself. If the model holds up, add it to [data/manual-entries.json](../../data/manual-entries.json).
 - `VERIFIED`: review it as above.
 

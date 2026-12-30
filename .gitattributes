@@ -2,6 +2,8 @@
 *.md text eol=lf
 *.py text eol=lf
 *.js text eol=lf
+# collector-list.csv is hashed byte for byte in data/collector-entries.json: same bytes on every OS.
+*.csv text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
 *.png binary

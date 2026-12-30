@@ -29,6 +29,10 @@ Part 1 (the form and the app's button) is done; see [docs/VALIDATION.md](docs/VA
 - Decide whether the repository stays public: it is public now, which [AGENTS.md](AGENTS.md) does not allow without the owner's approval (calcuseum publishes no licence).
 - Part 3: when a new catalogue has a model the user added, offer to move the user's mark and details to it and remove the added entry (a migration with tests).
 
+## Maintenance
+
+- Upgrade `playwright-core` in `tests/` to a version that supports Ubuntu 26.04. Then rerun the browser tests, update the Chromium build named in [docs/VALIDATION.md](docs/VALIDATION.md), and return the browser job and `submit_verification` to `ubuntu-latest`. They are pinned to `ubuntu-24.04` until then.
+
 ## Reviews and acceptance
 
 - Independent or adversarial review of the platform layer, the external links, the catalogue scripts and the alias migration. Not done yet.

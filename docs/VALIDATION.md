@@ -4,6 +4,27 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Run of 2026-12-30: third dry run, with the brand registers
+
+**Third dry run on GitHub** (run 52790558664, on `main` at `bd833f8`, test issue #6, mode `dry-run`). Every job succeeded. Nothing was posted on the issue (checked: no comments). Result:
+
+- Casio fx-9860G II, HP 10B II, Sharp EL-W531H and TI-84 Plus C Silver Edition: `UNCERTAIN`, for the same reasons as in the second dry run;
+- Canon AS-120V: `ERROR` (it was `UNCERTAIN`). The agent itself reported it: Canon's page returned 403, and the other pages it tried were not found. This varies between runs;
+- OMRON 8PM: **`UNCERTAIN`** (it was `REJECTED`). calculator.org's manufacturer list has it ("Omron"), so it is in the report as a brand to add by hand. The UvA list does not have it. The agent said `REJECTED`, and the deterministic check overrode it with a warning, as designed.
+
+**The Stuttgart list could not be reached from GitHub's runner** (`connection-failed`, also on the retry). From a workstation it answered 200 the same day. That university probably refuses cloud addresses. Brands listed only there are not found from GitHub; calculator.org and UvA are.
+
+Agent time was 1 min 41 s, with 623,612 tokens (618,378 input, 524,488 of them cache reads, and 5,234 output). That used 14.6 AI credits of the 300 allowed per run. The checker made 3 evidence checks with 4 HTTP requests: the three registers, plus one retry for Stuttgart. The agent made 42 fetches. The log shows the status of 18 of them: 12 returned 200, 4 returned 404 and 1 returned 403, and one status is cut off. The Copilot CLI logged exit code 1 ("partial execution"), but gh-aw accepted its output, the proposal was valid, and every job passed.
+
+The app change (PR #11) was merged into the branch of PR #10 after #10 was merged, so it was not on `main` yet. A follow-up pull request brings it to `main`.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Third dry run, issue #6 | All jobs passed; nothing posted | pass |
+| Brand register from GitHub | OMRON listed by calculator.org → `UNCERTAIN` with a link | pass |
+| UvA list from GitHub | Read; OMRON not listed | pass |
+| Stuttgart list from GitHub | Connection failed twice | fail |
+
 ## Change of 2026-12-30: suggestion panel and contact buttons
 
 - **Suggest for the catalogue:**

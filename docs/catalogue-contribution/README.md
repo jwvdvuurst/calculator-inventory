@@ -155,7 +155,7 @@ The app knows a fixed set of brands. A new brand needs a change to the app (the 
 | [UvA computer museum, calculator list](https://ub.fnwi.uva.nl/computermuseum/calclist.html) | `year-brand-model` | at the start of a line, right after a year ("1972 Olympia ICR 412") |
 | [Stuttgart computer museum, collection](https://computermuseum.informatik.uni-stuttgart.de/cm003_en.html) | `year-brand-model` | as above ("1966 Busicom HL-21") |
 
-Names are compared whole and normalised (case, accents, punctuation): "OMRON" matches "Omron", "Omronix" does not. When a register lists the brand, the line becomes `UNCERTAIN` with the register's link as evidence: the maintainer can add the brand and the model by hand. The model itself is not checked. When none does, the line stays `REJECTED`; if no register could be read, the report warns that a rerun can look the brand up. A register must be a trusted source and cannot be an archived copy (`load_config` checks this).
+Names are compared whole and normalised (case, accents, punctuation): "OMRON" matches "Omron", "Omronix" does not. When a register lists the brand, the line becomes `UNCERTAIN` with the register's link as evidence: the maintainer can add the brand and the model by hand. The model itself is not checked. When none does, the line stays `REJECTED`; if no register could be read, the report warns that a rerun can look the brand up. A register must be a trusted source and cannot be an archived copy (`load_config` checks this). In the third dry run (2026-12-30), the Stuttgart list could not be reached from GitHub's runner (connection failed), although it answers from a workstation. Brands listed only there are therefore not found.
 
 ## Configuration
 

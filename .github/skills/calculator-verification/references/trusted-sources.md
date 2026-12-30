@@ -29,6 +29,7 @@ The list the checker enforces is `sources` in [config/catalogue-contribution.jso
 Observed from GitHub's runners and from a workstation on 2026-12-30:
 
 - **casio.com** (all its subdomains: www, edu, support) and **hpmuseum.org** answer every automated request with 403. This is bot protection, not a cookie banner: a fetch tool never sees banners, and a browser-like request was refused as well. The configuration marks them `automatedAccess: false`. The checker refuses evidence from them, including archived copies, so that their choice is respected. For Casio, use casio.co.jp and the specialist sites; for HP, use hp.com, datamath.org, rskey.org and the museums.
+- **computermuseum.informatik.uni-stuttgart.de** refused the connection from GitHub's runner on 2026-12-30, although it answers from a workstation. Try it once; if it fails, move on.
 - **vintagecalculators.com** did not answer within 15 seconds. Try it once; if it fails, move on.
 - **Search pages** (for example `global.sharp/search/`) build their results with JavaScript. A fetch returns no results, so don't use them.
 - These answered normally: global.sharp, global.canon, hp.com, education.ti.com, datamath.org, calculator-museum.nl, vintage-calculators.nl, oldcalculatormuseum.com, electronixandmore.com, rskey.org, calcuseum.com, calculator.org, hpcalc.org, wikipedia.org.

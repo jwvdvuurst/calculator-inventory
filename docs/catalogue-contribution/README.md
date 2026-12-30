@@ -198,11 +198,12 @@ These are the checks `process` runs, in order, for each line. Each check that fa
 
 ## Known limitations and future improvements
 
-- **Not run on GitHub yet.** Copilot, gh-aw's firewall and threat detection, label triggers, PR creation and comments are untested in the deployed environment.
+- **Partly tested on GitHub.** Two dispatched dry runs passed (runs 52747797103 and 52751737980; see [VALIDATION.md](../VALIDATION.md)). They covered Copilot, the firewall and threat detection. Label triggers, report comments and PR creation are still untested.
+- **Used for triage (owner's decision, 2026-12-30).** In both dry runs, none of the 5 real models was verified. The reports help the maintainer: they catch duplicates, unknown brands and malformed lines, and they give a head start on research. Most additions still need the maintainer's own check, through [data/manual-entries.json](../../data/manual-entries.json).
 - gh-aw is a technical preview (all releases pre-release). The lock file pins v1.5.6 and its actions by SHA; upgrades need a recompile and a review.
 - The agent can only use `web-fetch`: gh-aw's `web-search` is not available with the Copilot engine. It finds pages through the trusted sources' own URL patterns and indexes, so recall for obscure models is limited. This is acceptable, because precision comes first.
 - The evidence check matches exact quoted text. Pages that render their text with JavaScript give `UNCERTAIN`.
-- casio.com and hpmuseum.org refuse automated requests (403, 2026-12-30). They are marked `automatedAccess: false`: never fetched and never counted, not even as archived copies. Casio models therefore need casio.co.jp or two specialist sites. Recall for Casio and HP is lower; the first dry run verified none of 5 real models.
+- casio.com and hpmuseum.org refuse automated requests (403, 2026-12-30). They are marked `automatedAccess: false`: never fetched and never counted, not even as archived copies. Casio models therefore need casio.co.jp or two specialist sites. Recall for Casio and HP is lower; neither dry run verified any of the 5 real models.
 - Source families are per site. Two sites that copied from a third site they do not name count as independent.
 - Contributed entries have no form or tags unless confirmed. The maintainer can add them in review.
 - Not implemented: a scheduled sweep of unlabeled suggestions; a migration that moves a user's own added calculator onto the new catalogue entry (TODO, part 3).

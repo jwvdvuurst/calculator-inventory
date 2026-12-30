@@ -734,6 +734,99 @@ class ReportTests(Sandbox):
         self.assertIn("could not be processed", cc.render_report(result, CONFIG))
 
 
+CALC_ORG_LIST = "https://www.calculator.org/ManufacturerList.html"
+UVA_LIST = "https://ub.fnwi.uva.nl/computermuseum/calclist.html"
+STUTTGART_LIST = "https://computermuseum.informatik.uni-stuttgart.de/cm003_en.html"
+REGISTER_PAGES = {
+    CALC_ORG_LIST: cc.FetchResult(True, text="Calculator manufacturers (old and new)\n  Olivetti \n  Olympia \n  Omron \n  Oppex \n"
+                                              "We also like Zeiss Ikon a lot.\n", final_url=""),
+    UVA_LIST: cc.FetchResult(True, text="electronic calculators\n  1972  Olympia ICR 412, dsk/bar\n  1956  Facit CA1-13 e.m. calculator\n"
+                                        "Donated by Anita and friends\n", final_url=""),
+    STUTTGART_LIST: cc.FetchResult(True, text=" 1966  Busicom HL-21 \n     1961  Anita Mark VIII \n", final_url=""),
+}
+
+
+class BrandRegisterTests(Sandbox):
+    """A brand the app does not have: looked up in the brand registers by the deterministic step, never VERIFIED."""
+
+    def test_the_configured_registers_are_the_three_lists(self) -> None:
+        self.assertEqual([r["url"] for r in CONFIG["brandRegisters"]["pages"]], [CALC_ORG_LIST, UVA_LIST, STUTTGART_LIST])
+
+    def test_a_listed_brand_is_uncertain_with_the_register_as_evidence(self) -> None:
+        data = issue(["OMRON | 8PM"])
+        brief = self.brief(data)
+        self.assertEqual((brief["entries"][0]["status"], brief["entries"][0]["unknownBrand"]), ("REJECTED", True))
+        result = self.run_eval(data, self.proposal(data, {0: {"status": "REJECTED", "reasoningSummary": "unknown brand"}}), REGISTER_PAGES)
+        entry = result["entries"][0]
+        self.assertEqual(entry["status"], "UNCERTAIN")
+        self.assertIn("calculator-org", entry["reason"])
+        self.assertIn("by hand", entry["reason"])
+        self.assertIsNone(entry["record"])
+        self.assertEqual([c["check"] for c in entry["evidence"]], ["brand-listed", "brand-not-listed", "brand-not-listed"])
+        self.assertEqual(entry["evidence"][0]["quoteText"], "Omron")
+        report = cc.render_report(result, CONFIG)
+        self.assertIn("(https://www.calculator.org/ManufacturerList.html)", report)
+        self.assertIn("Uncertain: 1", report)
+
+    def test_a_listed_brand_is_never_verified_whatever_the_agent_says(self) -> None:
+        data = issue(["Olympia | CD 701"])
+        claim = verified(model="CD 701", brand="casio")
+        result = self.run_eval(data, self.proposal(data, {0: claim}), REGISTER_PAGES)
+        entry = result["entries"][0]
+        self.assertEqual(entry["status"], "UNCERTAIN")
+        self.assertEqual({c["family"] for c in entry["evidence"] if c["confirmed"]}, {"calculator-org", "uva-computermuseum"})
+        self.assertTrue(any("the agent said VERIFIED" in w for w in entry["warnings"]))
+        self.assertEqual(result["counts"]["VERIFIED"], 0)
+
+    def test_museum_lists_count_only_a_year_then_the_brand(self) -> None:
+        for brand, families in [("Busicom", {"stuttgart-computermuseum"}), ("Facit", {"uva-computermuseum"}),
+                                ("Anita", {"stuttgart-computermuseum"}), ("Zeiss Ikon", set()), ("Omronix", set()), ("Om", set())]:
+            data = issue([f"{brand} | X1"])
+            entry = self.run_eval(data, None, REGISTER_PAGES)["entries"][0]
+            self.assertEqual({c["family"] for c in entry["evidence"] if c["confirmed"]}, families, brand)
+            self.assertEqual(entry["status"], "UNCERTAIN" if families else "REJECTED", brand)
+
+    def test_an_unlisted_brand_stays_rejected(self) -> None:
+        data = issue(["Acme | X1"])
+        entry = self.run_eval(data, None, REGISTER_PAGES)["entries"][0]
+        self.assertEqual(entry["status"], "REJECTED")
+        self.assertIn("not one the catalogue covers", entry["reason"])
+        self.assertEqual(entry["warnings"], [])
+        self.assertEqual(sorted(self.fetch.calls), sorted(REGISTER_PAGES))
+
+    def test_unreadable_registers_leave_it_rejected_with_a_warning(self) -> None:
+        pages = {url: cc.FetchResult(False, error="timeout") for url in REGISTER_PAGES}
+        entry = self.run_eval(issue(["OMRON | 8PM"]), None, pages)["entries"][0]
+        self.assertEqual(entry["status"], "REJECTED")
+        self.assertIn("could not be read", entry["warnings"][0])
+
+    def test_known_brands_and_bad_lines_are_not_looked_up(self) -> None:
+        data = issue(["Casio | FX82MS", "OMRON | <b>8PM</b>", "Acme"])
+        result = self.run_eval(data, None, REGISTER_PAGES)
+        self.assertEqual([e["status"] for e in result["entries"]], ["DUPLICATE", "REJECTED", "REJECTED"])
+        self.assertEqual(self.fetch.calls, [])
+
+    def test_registers_are_read_once_per_run(self) -> None:
+        data = issue(["OMRON | 8PM", "Olympia | CD 701", "Acme | X1"])
+        result = self.run_eval(data, None, REGISTER_PAGES)
+        self.assertEqual([e["status"] for e in result["entries"]], ["UNCERTAIN", "UNCERTAIN", "REJECTED"])
+        self.assertEqual(len(self.fetch.cache), 3)
+
+    def test_a_register_must_be_a_trusted_source(self) -> None:
+        for bad in [{"url": "https://example.com/brands.html", "family": "example", "format": "name-per-line"},
+                    {"url": CALC_ORG_LIST, "family": "wikipedia", "format": "name-per-line"},
+                    {"url": CALC_ORG_LIST, "family": "calculator-org", "format": "anything"},
+                    {"url": "https://web.archive.org/web/2020/https://www.calculator.org/ManufacturerList.html", "family": "calculator-org",
+                     "format": "name-per-line"}]:
+            config = json.loads(json.dumps(CONFIG))
+            config["brandRegisters"]["pages"] = [bad]
+            path = Path(tempfile.mkdtemp()) / "config.json"
+            self.addCleanup(shutil.rmtree, path.parent, True)
+            path.write_text(json.dumps(config), encoding="utf-8")
+            with self.assertRaises(cc.ContributionError, msg=bad):
+                cc.load_config(path)
+
+
 class PublishTests(unittest.TestCase):
     def setUp(self) -> None:
         import os

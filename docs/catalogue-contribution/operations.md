@@ -86,9 +86,18 @@ The workflow narrows the work; it does not take over the maintainer's responsibi
 
 You can edit the PR branch before merging, for example to add a form or tags. Close the PR to reject the suggestion; the branch can be deleted.
 
+### Triage with the report
+
+The workflow is used for triage (decision of 2026-12-30). Most real models come back `UNCERTAIN`, so read the report as a work list:
+
+- `DUPLICATE`, `REJECTED` and malformed lines: answer the suggester from the report; nothing to add.
+- `UNCERTAIN` for a brand the app does not have yet, listed by a brand register: decide whether the brand belongs in the collection. Adding it is a change to the app: the brand table in `index.html`, the generator, `brands` in the configuration and the tests. Then add the model to [data/manual-entries.json](../../data/manual-entries.json).
+- `UNCERTAIN`: the reason and links say what was found and what was missing. They show the year conflicts, the near-miss model names and which single sources confirmed the model. Finish the research yourself. If the model holds up, add it to [data/manual-entries.json](../../data/manual-entries.json).
+- `VERIFIED`: review it as above.
+
 ## Cost and consumption
 
-- **Copilot.** Each run is one Copilot agent session, billed to the plan of the `COPILOT_GITHUB_TOKEN` account as premium requests. The first dry run (6 lines, run 52747797103) took 1 min 47 s of agent time and about 1.41 million input and 4,700 output tokens, mostly fetched page text. The number of premium requests it counted is shown in the account's billing and usage settings on GitHub, not in the run.
+- **Copilot.** Each run is one Copilot agent session, billed to the plan of the `COPILOT_GITHUB_TOKEN` account as premium requests. The first dry run (6 lines, run 52747797103) took 1 min 47 s of agent time and about 1.41 million input and 4,700 output tokens, mostly fetched page text. The second (run 52751737980, same issue), after the refusing sites were dropped, took 1 min 32 s and about 543,000 tokens. The number of premium requests it counted is shown in the account's billing and usage settings on GitHub, not in the run.
 - **Limits in the workflow:**
   - 30 minutes per job;
   - 80 agent turns;

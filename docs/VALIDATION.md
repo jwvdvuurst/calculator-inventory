@@ -4,6 +4,57 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-30: brand registers for brands the app does not have
+
+A suggestion line whose brand the app does not have (such as OMRON 8PM on issue #6) was `REJECTED`. Now `process` looks the brand up in three brand registers, configured under `brandRegisters`:
+
+- [calculator.org's manufacturer list](https://www.calculator.org/ManufacturerList.html): the brand must be a whole line;
+- the [UvA computer museum's calculator list](https://ub.fnwi.uva.nl/computermuseum/calclist.html) and the [Stuttgart computer museum's collection](https://computermuseum.informatik.uni-stuttgart.de/cm003_en.html): a line must start with a year, then the brand.
+
+If any register lists the brand, the line becomes `UNCERTAIN` with the register as linked evidence, and the maintainer can add the brand by hand. Otherwise it stays `REJECTED`. It is never `VERIFIED`, because a new brand needs an app change that the workflow may not make.
+
+The two museum hosts are new tier-2 sources (`ub.fnwi.uva.nl`, `computermuseum.informatik.uni-stuttgart.de`). They are in the firewall allowlist, and the lock file was recompiled. The brief has a new field `unknownBrand`. Tool version 1.1.0; skill version 1.2.0. The agent's instructions do not change: it still copies `REJECTED` for these lines.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| The three pages answer the workflow's user agent | 200 for each, from a workstation | pass |
+| Matcher on the downloaded pages | Omron, Olympia, Facit, Busicom, Anita and others found. Omronix, Om, Acme and an injected phrase not found. Wang is not a whole line on calculator.org, but both museum lists have it | pass |
+| Python tests | 139/139 (9 new: listed, never verified, year-line rule, unlisted, network failure, no lookup for known brands or bad lines, each page once, register must be a trusted non-archived page) | pass |
+| Guard evaluations | 19/19 | pass |
+| Browser tests | 83/83 (the app did not change) | pass |
+| gh aw compile v1.5.6 | 0 warnings; only the allowlist and front-matter hash changed in the lock file | pass |
+| Live check with the real fetcher | OMRON → `UNCERTAIN` (calculator.org); Facit → `UNCERTAIN` (all three); Acme → `REJECTED`; 3 HTTP requests | pass |
+| From GitHub's runners | Not run: needs a dry run after merging | not-run |
+
+## Run of 2026-12-30: second dry run; the workflow is used for triage
+
+**Second dry run on GitHub** (run 52751737980, on `main` at `7f19f9e`, the same test issue #6, mode `dry-run`). Every job succeeded. Nothing was posted on the issue and no pull request was opened (checked: the issue has no comments). Result:
+
+- 5 `UNCERTAIN`, 1 `REJECTED` (OMRON 8PM, unknown brand), 0 `VERIFIED`; the proposal was valid and no evidence was submitted for checking;
+- Casio fx-9860G II: only reference sites (Wikipedia, calculator.org), and they give 2009 and 2010 as the year;
+- HP 10B II: only Wikipedia. The agent reports that HP's support page returned 403. The log shows the request to support.hp.com, but its status is cut off there, so the 403 itself was not seen;
+- Sharp EL-W531H: Sharp's pages name only similar models (EL-W531TH, EL-531WH). The agent did not treat them as the same model;
+- TI-84 Plus C Silver Edition: datamath.org confirms it, but a single specialist site does not meet the rule of two;
+- Canon AS-120V: no source names it.
+
+Compared with the first dry run:
+
+- No requests went to casio.com or hpmuseum.org.
+- The agent went to model pages, not home and menu pages.
+- Agent time fell from 1 min 47 s to 1 min 32 s. Tokens fell from about 1.41 million to 543,000 (537,749 input, 5,111 output, 464,517 of them cache reads).
+- The firewall allowed all 66 requests, to 12 domains, and blocked none.
+
+The agent made 43 fetches. The log shows the status of 23 of them: 12 returned 200 and 11 returned 404. The 404s were guessed addresses, such as `datamath.org/Others/CASIO_fx-9860GII.htm` and `calculator.org/calculators/HP_10bII.html`. The other statuses are cut off in the log.
+
+**Decision (owner, 2026-12-30): use the workflow for triage.** Without web search, the agent has to guess addresses, and the two-source rule holds back cases that a single specialist site settles. Recall for real models is therefore low. The reports are used as a starting point for the maintainer's own research. They are also used to catch duplicates, unknown brands and malformed suggestions. The acceptance rules (`allowSingleStrongSpecialist: false`) and the sources stay as they are. No search service was added. The mode stays `report`.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Second dry run, issue #6 | All jobs passed; nothing posted; 0/5 real models verified, 1 unknown brand rejected | pass (as a run); low recall, as described |
+| Refusing sites skipped | No casio.com or hpmuseum.org requests in the log | pass |
+| HP support 403 | Claimed by the agent; the status is not in the log | not-run |
+| Live evaluation against the dataset | Not run | not-run |
+
 ## Change of 2026-12-30: first dry run; plain suggestion issues, at most 20 per suggestion, sites that refuse automated access
 
 **First dry run on GitHub** (run 52747797103, test issue #6, 6 lines, workflow dispatched with mode `dry-run`, `COPILOT_GITHUB_TOKEN` set). Every job succeeded: pre-activation, activation, agent, threat detection, `submit_verification`. Nothing was posted on the issue and no pull request was opened (checked). Result:
@@ -29,7 +80,7 @@ Changes:
 | Guard evaluations | 19/19 (the inaccessible-sources case now uses rskey.org) | pass |
 | Browser tests | 83/83 (the suggestion test also checks 20 allowed, 21 refused) | pass |
 | Generator | Regenerated after the app change: catalogue unchanged, new `sw.js` version | pass |
-| Second dry run with these changes | Not done yet | not-run |
+| Second dry run with these changes | Run 52751737980; see the entry above | pass |
 
 ## Change of 2026-12-30: CI fixes after the first runs on GitHub
 

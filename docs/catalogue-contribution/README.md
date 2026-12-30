@@ -88,7 +88,7 @@ sequenceDiagram
 1. **Detect.** The run starts for `issues: opened` when the issue has the `catalogue-suggestion` label, for `issues: labeled` with `catalogue-verify`, or for a manual `workflow_dispatch`. gh-aw's `roles: [admin, maintainer]` check lets only the owner and maintainers start a run. A suggestion from anyone else waits until a maintainer labels it. ([ADR 0004](../adr/0004-report-mode-by-default.md))
 2. **Classify.** `prepare` decides deterministically whether the issue is a contribution: the label, plus the form's `### Calculators` section with 1 to 20 lines. An issue with the label but without any form headings (written by hand, pasted from "Copy as text", or from a client that does not show the form) is read as well: its lines containing `|` are the calculators. Without the label it is `not-a-contribution`. With other headings but no Calculators section, with no calculator lines, with more than 20 lines or with too much text it is `malformed`. In both cases the agent stops with `noop`. The app lets the user send at most 20 calculators per suggestion.
 3. **Parse and validate.** Each line `brand | model | year | type` gets a status:
-   - `REJECTED`: unsafe characters, too long, no model, or an unknown brand (with a suggested spelling).
+   - `REJECTED`: unsafe characters, too long, no model, or a brand the app does not have (with a suggested spelling). A line rejected only for its brand is looked up later in the brand registers (step 7).
    - `DUPLICATE`: already in the catalogue, or repeated within the issue.
    - `NEEDS_RESEARCH`: everything else.
 
@@ -96,7 +96,7 @@ sequenceDiagram
 4. **Compare with the catalogue.** Exact matches are compared on normalised names: case, accents, punctuation, `+`/`plus`, `HP-`/`TI-` prefixes, calcuseum's `(version-N)`. Near matches (same prefix, or a similarity of at least 0.85) are listed as `possibleDuplicates`.
 5. **Research.** The Copilot agent reads the brief and the skill, then fetches pages with `web-fetch` (at most 8 per entry, 60 per run). gh-aw's AWF firewall limits its traffic to the allowlisted domains.
 6. **Propose.** The agent submits one JSON proposal with a status, a normalised entry and evidence (URL, exact quote, what it supports) for each line.
-7. **Validate deterministically.** `process` runs the checks listed under [Evaluation in the privileged job](#evaluation-in-the-privileged-job).
+7. **Validate deterministically.** `process` runs the checks listed under [Evaluation in the privileged job](#evaluation-in-the-privileged-job). It also looks up each brand the app does not have in the brand registers (see [Brand registers](#brand-registers)).
 8. **Recheck duplicates.** This happens just before deciding. The run sees the current default branch, and the open `catalogue/issue-*` branches of other suggestions. Runs are serialised (one concurrency group for the repository, queued).
 9. **Apply and open a pull request.** This happens only in `pull-request` mode with at least one `VERIFIED` entry. No branch and no PR are created for zero entries.
    - `apply` appends the verified entries to [data/contributed-entries.json](../../data/contributed-entries.json).
@@ -112,12 +112,12 @@ sequenceDiagram
 | --- | --- | --- |
 | `VERIFIED` | A real model of a catalogue brand, not in the catalogue, confirmed by evidence the job itself checked. Eligible for the PR | Agent proposes; `process` confirms or downgrades |
 | `DUPLICATE` | Already in the catalogue, repeated in the issue, or already in another open suggestion PR | `prepare` or `process` (the agent's claim only counts when the IDs it gives exist) |
-| `UNCERTAIN` | Not enough checkable evidence, a similar catalogue entry not ruled out, a name or brand the agent changed, or a proposal that does not meet a policy | Agent or `process` (every failed check downgrades to this) |
+| `UNCERTAIN` | Not enough checkable evidence, a similar catalogue entry not ruled out, a name or brand the agent changed, a proposal that does not meet a policy, or a brand the app does not have that a brand register lists | Agent or `process` (every failed check downgrades to this) |
 | `CONFLICTING` | Sources contradict each other on identity | Agent |
-| `REJECTED` | Not a calculator line, unsafe, unknown brand, or out of scope | `prepare` or agent |
+| `REJECTED` | Not a calculator line, unsafe, a brand that the app does not have and no brand register lists, or out of scope | `prepare`, `process` or agent |
 | `ERROR` | No valid proposal, or every evidence page failed for network reasons; try again later | `process` |
 
-Deterministic outcomes always win over the agent: a line `prepare` marked `DUPLICATE` or `REJECTED` stays so, whatever the agent says. The agent can only ever lower a line to a more cautious status. It can raise one only to `VERIFIED`, and `process` checks that claim in full.
+Deterministic outcomes always win over the agent: a line `prepare` marked `DUPLICATE` or `REJECTED` stays so, whatever the agent says. The one exception is also deterministic: `process` raises a line rejected only for its brand to `UNCERTAIN` when a brand register lists the brand. The agent can only ever lower a line to a more cautious status. It can raise one only to `VERIFIED`, and `process` checks that claim in full.
 
 ## Contracts
 
@@ -142,7 +142,20 @@ The [skill references](../../.github/skills/calculator-verification/references/)
 
   Reference sites (tier 3, such as Wikipedia) and search results never count. A year is kept only if a confirmed tier 1–2 quote contains it. A type is kept only with confirmed category evidence and a form the catalogue already uses. Otherwise they stay empty, with a warning.
 - **Trusted sources:** the `sources` list in the configuration, with tier, family and the brands a manufacturer site speaks for. The firewall allowlist in the workflow must equal this list; a unit test checks that.
+- **Brand registers:** see [Brand registers](#brand-registers).
 - **Identity:** the brand must be the submitted brand. The model must share a normalised key with the submitted model (`HP 10bII` and `10bII` are the same; `fx-991ES` and `fx-991ES PLUS` are not). Every near match in the brief must be addressed in `distinctFrom` with a reason. A renamed or rebranded model stays `UNCERTAIN` for the maintainer to decide.
+
+### Brand registers
+
+The app knows a fixed set of brands. A new brand needs a change to the app (the brand table in `index.html` and the generator), which the workflow is not allowed to make. A suggestion for a brand the app does not have is therefore never `VERIFIED`. It is not simply rejected either. `process` reads the pages in `brandRegisters` in the configuration (in the same evidence budget, each page once per run):
+
+| Page | Format | How the brand must appear |
+| --- | --- | --- |
+| [calculator.org manufacturer list](https://www.calculator.org/ManufacturerList.html) | `name-per-line` | as a whole line of the list ("Omron") |
+| [UvA computer museum, calculator list](https://ub.fnwi.uva.nl/computermuseum/calclist.html) | `year-brand-model` | at the start of a line, right after a year ("1972 Olympia ICR 412") |
+| [Stuttgart computer museum, collection](https://computermuseum.informatik.uni-stuttgart.de/cm003_en.html) | `year-brand-model` | as above ("1966 Busicom HL-21") |
+
+Names are compared whole and normalised (case, accents, punctuation): "OMRON" matches "Omron", "Omronix" does not. When a register lists the brand, the line becomes `UNCERTAIN` with the register's link as evidence: the maintainer can add the brand and the model by hand. The model itself is not checked. When none does, the line stays `REJECTED`; if no register could be read, the report warns that a rerun can look the brand up. A register must be a trusted source and cannot be an archived copy (`load_config` checks this).
 
 ## Configuration
 
@@ -151,6 +164,7 @@ The [skill references](../../.github/skills/calculator-verification/references/)
 | Labels, maintainer, branch prefix, report marker | `config/catalogue-contribution.json` | `catalogue-suggestion`, `catalogue-verify`, `jwvdvuurst`, `catalogue/issue-` | Change the label names in the issue form too |
 | Limits (lines, characters, evidence, fetch size and time) | same | see the file | Unit-tested |
 | Acceptance policy, trusted sources, brand aliases | same | tier 1, or 2 × tier 2 | Change the workflow's `network.allowed` with `sources` |
+| Brand registers | same, `brandRegisters` | the three lists above | Each must be a page of a trusted source |
 | Mode | Repository variable `CATALOGUE_CONTRIBUTION_MODE` | unset = `report` | `pull-request` enables branches and PRs |
 | AI limits | Workflow front matter | 30 min, 80 turns, 300 AI credits per run, 1,500 per day | gh-aw enforces these; the daily limit is skipped for runs started by hand (see [operations.md](operations.md#cost-and-consumption)) |
 | Concurrency | Workflow front matter | group `catalogue-suggestion`, queued | Keeps duplicate rechecks sound |
@@ -198,11 +212,12 @@ These are the checks `process` runs, in order, for each line. Each check that fa
 
 ## Known limitations and future improvements
 
-- **Not run on GitHub yet.** Copilot, gh-aw's firewall and threat detection, label triggers, PR creation and comments are untested in the deployed environment.
+- **Partly tested on GitHub.** Two dispatched dry runs passed (runs 52747797103 and 52751737980; see [VALIDATION.md](../VALIDATION.md)). They covered Copilot, the firewall and threat detection. Label triggers, report comments and PR creation are still untested.
+- **Used for triage (owner's decision, 2026-12-30).** In both dry runs, none of the 5 real models was verified. The reports help the maintainer: they catch duplicates, unknown brands and malformed lines, and they give a head start on research. Most additions still need the maintainer's own check, through [data/manual-entries.json](../../data/manual-entries.json).
 - gh-aw is a technical preview (all releases pre-release). The lock file pins v1.5.6 and its actions by SHA; upgrades need a recompile and a review.
 - The agent can only use `web-fetch`: gh-aw's `web-search` is not available with the Copilot engine. It finds pages through the trusted sources' own URL patterns and indexes, so recall for obscure models is limited. This is acceptable, because precision comes first.
 - The evidence check matches exact quoted text. Pages that render their text with JavaScript give `UNCERTAIN`.
-- casio.com and hpmuseum.org refuse automated requests (403, 2026-12-30). They are marked `automatedAccess: false`: never fetched and never counted, not even as archived copies. Casio models therefore need casio.co.jp or two specialist sites. Recall for Casio and HP is lower; the first dry run verified none of 5 real models.
+- casio.com and hpmuseum.org refuse automated requests (403, 2026-12-30). They are marked `automatedAccess: false`: never fetched and never counted, not even as archived copies. Casio models therefore need casio.co.jp or two specialist sites. Recall for Casio and HP is lower; neither dry run verified any of the 5 real models.
 - Source families are per site. Two sites that copied from a third site they do not name count as independent.
 - Contributed entries have no form or tags unless confirmed. The maintainer can add them in review.
 - Not implemented: a scheduled sweep of unlabeled suggestions; a migration that moves a user's own added calculator onto the new catalogue entry (TODO, part 3).

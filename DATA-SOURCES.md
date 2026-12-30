@@ -56,6 +56,18 @@ Years are only given where a source states the year of introduction (the five HP
 
 Add further entries in the same format, with an `m-` identifier, and run `scripts/generate-catalogue.py`.
 
+## Contributed entries
+
+[data/contributed-entries.json](data/contributed-entries.json) holds models suggested in GitHub issues and checked by the catalogue suggestion workflow ([docs/catalogue-contribution/](docs/catalogue-contribution/README.md)). It is empty until the owner merges the first such pull request.
+
+- Each entry has `issue`, the number of the suggestion, and `src`, the evidence pages whose quoted text the workflow found itself.
+- An entry is accepted only with a manufacturer page (tier 1), or with two independent specialist sites (tier 2). The trusted sites are listed in [config/catalogue-contribution.json](config/catalogue-contribution.json) and in [trusted-sources.md](.github/skills/calculator-verification/references/trusted-sources.md).
+- The year and type are only filled in when a checked quote states them.
+- The workflow only appends; the owner reviews and merges each pull request.
+- The generator strips `issue` and `src` from the published catalogue, as it does `src` for hand-added entries.
+
+The same publication caveat applies: the specialist sites state no licence. An entry repeats facts (brand, model, year, type) and links to the pages; it copies no text from them.
+
 ## Collector list
 
 [data/collector-list.csv](data/collector-list.csv) is a list of 1,070 models from 114 brands, compiled by the owner from these pages:

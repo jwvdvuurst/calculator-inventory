@@ -1,0 +1,43 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/jwvdvuurst/calculator-inventory/schemas/contribution-submission.schema.json",
+ "title": "Parsed catalogue suggestion (contribution format 1)",
+ "description": "What scripts/catalogue_contribution.py prepare makes of one suggestion issue, and what the verification agent reads. Contribution format 1 is the issue form .github/ISSUE_TEMPLATE/calculator-suggestion.yml: a 'Calculators' section with one 'brand | model | year | type' line per calculator, and an optional 'Sources' section. Every string under entries[].submitted and sourceHints comes from the issue and is untrusted data.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["briefVersion", "contributionFormat", "issueNumber", "classification", "submissionDigest", "entries", "sourceHints", "allowedForms", "allowedTags", "trustedSources", "limits"],
+ "properties": {
+  "briefVersion": {"const": "1.0"},
+  "contributionFormat": {"const": 1},
+  "issueNumber": {"type": "integer", "minimum": 1},
+  "classification": {"enum": ["contribution", "not-a-contribution", "malformed"]},
+  "classificationReason": {"type": "string", "maxLength": 300},
+  "submissionDigest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+  "untrustedDataNotice": {"type": "string"},
+  "entries": {
+   "type": "array", "maxItems": 20,
+   "items": {
+    "type": "object", "additionalProperties": false,
+    "required": ["index", "submitted", "brandCode", "status", "reason", "matches", "possibleDuplicates"],
+    "properties": {
+     "index": {"type": "integer", "minimum": 0, "maximum": 19},
+     "submitted": {
+      "type": "object", "additionalProperties": false, "required": ["brand", "model", "year", "type"],
+      "properties": {"brand": {"type": "string", "maxLength": 40}, "model": {"type": "string", "maxLength": 60}, "year": {"type": "string", "maxLength": 4}, "type": {"type": "string", "maxLength": 40}}
+     },
+     "brandCode": {"type": ["string", "null"]},
+     "status": {"enum": ["NEEDS_RESEARCH", "DUPLICATE", "REJECTED"]},
+     "reason": {"type": "string", "maxLength": 300},
+     "matches": {"type": "array"},
+     "possibleDuplicates": {"type": "array"}
+    }
+   }
+  },
+  "sourceHints": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 500}},
+  "allowedForms": {"type": "array", "items": {"type": "string"}},
+  "allowedTags": {"type": "array", "items": {"type": "string"}},
+  "trustedSources": {"type": "array"},
+  "acceptance": {"type": "object"},
+  "limits": {"type": "object"}
+ }
+}

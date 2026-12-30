@@ -2,8 +2,12 @@
 *.md text eol=lf
 *.py text eol=lf
 *.js text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
 *.png binary
 # Deployed files must keep their exact bytes (CSP hashes, service worker version). Last match wins.
 index.html -text
 sw.js -text
 manifest.webmanifest -text
+
+.github/workflows/*.lock.yml linguist-generated=true

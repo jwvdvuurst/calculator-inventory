@@ -1,0 +1,93 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/jwvdvuurst/calculator-inventory/schemas/verification-proposal.schema.json",
+ "title": "Catalogue suggestion verification proposal",
+ "description": "What the verification agent returns for one suggestion issue. It is a proposal: scripts/catalogue_contribution.py validates it against this schema, binds it to the issue, checks every evidence quote on the live page and applies the acceptance policy before anything is written. Only the keywords type, properties, required, additionalProperties, enum, const, minLength, maxLength, pattern, items, minItems, maxItems, uniqueItems, minimum, maximum, anyOf and local $ref are used, because the validator is a small standard-library implementation.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["schemaVersion", "issueNumber", "submissionDigest", "entries"],
+ "properties": {
+  "schemaVersion": {"const": "1.0"},
+  "issueNumber": {"type": "integer", "minimum": 1, "maximum": 100000000},
+  "submissionDigest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+  "research": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "pagesFetched": {"type": "integer", "minimum": 0, "maximum": 1000},
+    "unavailable": {"type": "array", "maxItems": 30, "items": {"$ref": "#/$defs/unavailableSource"}},
+    "notes": {"type": "string", "maxLength": 500}
+   }
+  },
+  "entries": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/entry"}}
+ },
+ "$defs": {
+  "shortText": {"type": "string", "minLength": 1, "maxLength": 300},
+  "url": {"type": "string", "minLength": 9, "maxLength": 500, "pattern": "^https://[^\\s\"<>`]+$"},
+  "unavailableSource": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["url", "reason"],
+   "properties": {
+    "url": {"$ref": "#/$defs/url"},
+    "reason": {"enum": ["blocked-by-firewall", "http-error", "timeout", "unsupported-content", "not-found", "other"]}
+   }
+  },
+  "evidence": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["url", "sourceType", "supports", "quote", "explanation"],
+   "properties": {
+    "url": {"$ref": "#/$defs/url"},
+    "sourceType": {"enum": ["manufacturer-page", "manufacturer-manual", "manufacturer-catalogue", "manufacturer-announcement", "archived-manufacturer-page", "museum-page", "collector-page", "reference-article", "digitised-manual", "digitised-catalogue", "advertisement", "photograph"]},
+    "supports": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"enum": ["manufacturer", "model", "introductionYear", "category"]}},
+    "quote": {"type": "string", "minLength": 2, "maxLength": 300},
+    "explanation": {"$ref": "#/$defs/shortText"},
+    "derivedFrom": {"$ref": "#/$defs/url"}
+   }
+  },
+  "normalisedEntry": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["brand", "model", "introductionYear", "yearStatus", "form", "formStatus"],
+   "properties": {
+    "brand": {"type": "string", "pattern": "^[a-z]{2,20}$"},
+    "model": {"type": "string", "minLength": 1, "maxLength": 60},
+    "alsoKnownAs": {"type": ["string", "null"], "maxLength": 100},
+    "introductionYear": {"type": ["integer", "null"], "minimum": 1600, "maximum": 2100},
+    "yearStatus": {"enum": ["verified", "approximate", "unknown", "conflicting"]},
+    "form": {"type": ["string", "null"], "maxLength": 60},
+    "formStatus": {"enum": ["verified", "unknown", "conflicting"]},
+    "tags": {"type": "array", "maxItems": 5, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 100}}
+   }
+  },
+  "entry": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["index", "submission", "status", "reasoningSummary"],
+   "properties": {
+    "index": {"type": "integer", "minimum": 0, "maximum": 19},
+    "submission": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["brand", "model"],
+     "properties": {"brand": {"type": "string", "maxLength": 40}, "model": {"type": "string", "maxLength": 60}}
+    },
+    "status": {"enum": ["VERIFIED", "DUPLICATE", "UNCERTAIN", "CONFLICTING", "REJECTED", "ERROR"]},
+    "normalisedEntry": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/normalisedEntry"}]},
+    "evidence": {"type": "array", "maxItems": 6, "items": {"$ref": "#/$defs/evidence"}},
+    "unavailable": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/unavailableSource"}},
+    "duplicateOf": {"type": "array", "maxItems": 5, "uniqueItems": true, "items": {"type": "string", "pattern": "^(?:[0-9]{5,6}|m-[a-z0-9]+(?:-[a-z0-9]+)*)$", "maxLength": 40}},
+    "distinctFrom": {
+     "type": "array", "maxItems": 10,
+     "items": {
+      "type": "object", "additionalProperties": false, "required": ["id", "reason"],
+      "properties": {"id": {"type": "string", "pattern": "^(?:[0-9]{5,6}|m-[a-z0-9]+(?:-[a-z0-9]+)*)$", "maxLength": 40}, "reason": {"$ref": "#/$defs/shortText"}}
+     }
+    },
+    "reasoningSummary": {"type": "string", "minLength": 1, "maxLength": 500},
+    "warnings": {"type": "array", "maxItems": 10, "items": {"type": "string", "minLength": 1, "maxLength": 200}}
+   }
+  }
+ }
+}

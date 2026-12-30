@@ -4,6 +4,24 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-30: suggestion panel and contact buttons
+
+- **Suggest for the catalogue:**
+  - The buttons are swapped: ‘Copy as text’ first, then ‘Open on GitHub’.
+  - A counter shows how many calculators are ticked ("2 of 3 selected for suggesting").
+  - ‘Open on GitHub’ already filled in the suggestion form, and the form sets the `catalogue-suggestion` label. It now also copies the list to the clipboard and says so. Issues #1 and #3 arrived without the form's headings, perhaps because Android opened GitHub's own app, which may ignore the form and its prefill. With the copy, the user can paste the list. The suggestion check reads such plain issues (see below).
+- **Under the repository link** in ‘Good to know’:
+  - ‘Create an issue’ opens GitHub's new-issue page, as an Android intent in the installed app;
+  - ‘Email jwvdvuurst@gmail.com’ is a `mailto:` link, at the owner's request.
+- The ‘Good to know’ text mentions both. `index.html` and `sw.js` were regenerated.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Browser tests | 83/83 (extended: button order, counter at 2, 1 and 0 of 2, copy when opening, contact links in a tab and as an Android intent) | pass |
+| Python tests | 139/139 | pass |
+| Screenshot at 400 px wide | Contact buttons under the repository link, 44 px high | pass |
+| On an Android phone, with and without GitHub's app | Not run: whether GitHub's app keeps the prefill is not known | not-run |
+
 ## Change of 2026-12-30: brand registers for brands the app does not have
 
 A suggestion line whose brand the app does not have (such as OMRON 8PM on issue #6) was `REJECTED`. Now `process` looks the brand up in three brand registers, configured under `brandRegisters`:

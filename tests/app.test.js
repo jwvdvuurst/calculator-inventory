@@ -198,11 +198,21 @@ test("suggest for the catalogue: a GitHub form link with only brand, model, year
     assert.equal(url.searchParams.get("calculators"), "Casio | fx-1/2 |  | \nCommodore | SR4148 | 1976 | Pocket");
     assert.ok(!/secret|12\.5|owned|wish/i.test(decodeURIComponent(url.search)), url.search); // no personal details, no marks
     assert.equal(await page.getAttribute("#suggest-open a", "target"), "_blank");
+    // Copy first, then the GitHub button; a counter of the ticked calculators.
+    assert.deepEqual(await page.$$eval("#suggest-actions > *", (es) => es.map((e) => e.id)), ["suggest-copy", "suggest-open"]);
+    assert.equal(await page.textContent("#suggest-count"), "2 of 2 selected for suggesting");
     // Untick one: the link has only the other.
     await page.uncheck("#suggest-list input >> nth=0");
+    assert.equal(await page.textContent("#suggest-count"), "1 of 2 selected for suggesting");
     url = new URL(await href());
     assert.equal(url.searchParams.get("title"), "Catalogue suggestion: Commodore SR4148");
     assert.equal(url.searchParams.get("calculators"), "Commodore | SR4148 | 1976 | Pocket");
+    // Opening the form also copies the list (GitHub's app may open an empty form). The test keeps the page here.
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await page.$eval("#suggest-open a", (a) => a.addEventListener("click", (e) => e.preventDefault()));
+    await page.click("#suggest-open a");
+    await page.waitForFunction(() => /also copied/.test(document.querySelector("#suggest-status").textContent));
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "Commodore | SR4148 | 1976 | Pocket");
     await page.click("#suggest-copy");
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "Commodore | SR4148 | 1976 | Pocket");
     assert.match(await page.textContent("#suggest-status"), /1 calculator copied/);
@@ -215,6 +225,7 @@ test("suggest for the catalogue: a GitHub form link with only brand, model, year
     assert.equal(await page.locator("#suggest-open a").count(), 0);
     assert.match(await page.textContent("#suggest-status"), /Tick at least one/);
     assert.equal(await page.isDisabled("#suggest-copy"), true);
+    assert.equal(await page.textContent("#suggest-count"), "0 of 2 selected for suggesting");
     // Too long for one address: no link, a message instead.
     const lengths = await page.evaluate(() => {
         const S = window.CALCINV.Suggest;
@@ -1237,6 +1248,10 @@ test("in the app installed on Android, links are Android intents that open the b
         const result = await page.evaluate(() => window.CALCINV.Platform.intent("https://www.ebay.com/sch/i.html?_nkw=HP%2041C%20calculator"));
         // In a normal browser tab, links stay plain addresses that open in a new tab.
         assert.equal(await page.getAttribute("#author a", "target"), "_blank");
+        // The contact buttons under the repository link: a new issue on GitHub and an email.
+        assert.deepEqual(await page.$$eval("#contact a", (as) => as.map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("target")])),
+            [["Create an issue ↗ on GitHub (opens another website)", "https://github.com/jwvdvuurst/calculator-inventory/issues/new", "_blank"],
+                ["Email jwvdvuurst@gmail.com", "mailto:jwvdvuurst@gmail.com", null]]);
         await context.close();
         return result;
     })();
@@ -1257,6 +1272,8 @@ test("in the app installed on Android, links are Android intents that open the b
     assert.ok(links.every(([href, target]) => href.startsWith("intent://") && href.endsWith(";end") && target === null), JSON.stringify(links));
     assert.match(await page.getAttribute("#author a", "href"), /^intent:\/\/github\.com\/jwvdvuurst\/calculator-inventory#Intent;scheme=https;/);
     assert.equal(await page.getAttribute("#author a", "target"), null);
+    assert.match(await page.getAttribute("#contact a >> nth=0", "href"), /^intent:\/\/github\.com\/jwvdvuurst\/calculator-inventory\/issues\/new#Intent;/);
+    assert.equal(await page.getAttribute("#contact a >> nth=1", "href"), "mailto:jwvdvuurst@gmail.com");
     await assertClean(problems);
     await context.close();
 });

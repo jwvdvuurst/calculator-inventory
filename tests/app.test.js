@@ -2478,3 +2478,32 @@ test("the result of the last move or keep stays visible and gets the focus after
     await assertClean(problems);
     await context.close();
 });
+
+test("without Web Locks, editing the moved calculator's note keeps checking the moved mark: an overwrite that loses it is repaired", async () => {
+    const original = JSON.stringify({ schemaVersion: 4, items: { "u-hp41cmine": "owned" }, custom: { "u-hp41cmine": { b: "HP", m: "HP-41C" } },
+        corrections: {}, details: { "u-hp41cmine": { t: "mine" } } });
+    // Another window keeps the edited note but has neither the mark nor the added calculator.
+    const overwrite = JSON.stringify({ schemaVersion: 4, items: {}, custom: {}, corrections: {}, details: { "10482": { t: "edited" } } });
+    const init = { script: (a) => {
+        Object.defineProperty(Navigator.prototype, "locks", { get() { return undefined; } });
+        if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); }
+    }, arg: [KEY, original] };
+    const { context, page, problems } = await open({ init });
+    await search(page, "HP 41C");
+    const ops = await page.evaluate(([k, text]) => {
+        document.querySelector('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]').click();
+        document.querySelector('#list button[data-edit="10482"]').click();
+        document.getElementById("d-note").value = "edited";
+        document.getElementById("custom-form").requestSubmit();
+        localStorage.setItem(k, text);
+        return window.CALCINV.state().unconfirmed.map((op) => op.type + ":" + op.id);
+    }, [KEY, overwrite]);
+    assert.deepEqual(ops, ["adopt:u-hp41cmine", "details:10482"], "a details-only edit after the move");
+    await page.waitForFunction(() => window.CALCINV.state().unconfirmed.length === 0, null, { timeout: 10000 });
+    assert.equal(await page.locator('[data-banner="save"]').count(), 0);
+    const saved = JSON.parse(await raw(page));
+    assert.deepEqual(saved.items, { "10482": "owned" }, "the moved mark is put back");
+    assert.deepEqual(saved.details, { "10482": { t: "edited" } });
+    await assertClean(problems);
+    await context.close();
+});

@@ -39,6 +39,8 @@ Third round (Copilot's review of `6bf98b5`):
 | Three new browser tests ("+", refused move without Web Locks, result and focus) | Fail on the previous `index.html`, pass now | pass |
 | New Python test: a suggested line counts only for its own brand | pass | pass |
 
+Fourth round (Copilot's review of `0194d52`): without Web Locks, the save check keeps the moved mark and the moved details as separate expectations. A later change of the catalogue entry's details replaces only the details expectation, and a mark change only the mark's. New browser test (move, edit the note, an overwrite that keeps the note but loses the mark: the mark is put back): fails on `93aa499`, passes now.
+
 ## Change of 2026-12-31: maintainer approval of uncertain models; added calculators that are now in the catalogue
 
 Branch `feature/catalogue-approve-and-adopt`. Python 3.13.5, Node.js 22.23.4, playwright-core 1.57.0 with its pinned Chromium.

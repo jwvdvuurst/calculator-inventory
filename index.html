@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-uCa7aA58dcsNE0YOBwXsN3FKfx6xvjBWtgNIeyKQLCU='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-W5Y0TmioV9ZZqVh1+Z1jVdtseV/7r6yIsOZwi7Th/RQ='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="f5e2decf69196a0f">
+<meta name="app-version" content="60fc1d9360117ee7">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1938,22 +1938,21 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                     if (now && (now.b !== op.b || now.m !== op.m)) { return; }
                     // Moving an added calculator to the catalogue removes it and its mark under the old identifier. Its
                     // details may stay there (when the catalogue entry has others), so earlier expectations for them go.
-                    // The catalogue entry must carry the mark and details the move carried ("a:", checked below).
+                    // The catalogue entry must carry the mark ("m:") and the details ("n:") the move carried; checked below.
                     latest.set("c:" + op.id, null); latest.set("s:" + op.id, null); latest.delete("d:" + op.id);
-                    if (op.mark || op.details) { latest.set("a:" + op.to, op); }
+                    if (op.mark) { latest.set("m:" + op.to, op); }
+                    if (op.details) { latest.set("n:" + op.to, op); }
                 } else {
                     latest.set("s:" + op.id, op.value || null);
                 }
-                // A later change of the catalogue entry's mark or details replaces what a move expected there.
-                if (op.type === "set" || op.type === "details") { latest.delete("a:" + op.id); }
+                // A later change of the catalogue entry's mark, or of its details, replaces only that part of what a move expected there.
+                if (op.type === "set") { latest.delete("m:" + op.id); }
+                if (op.type === "details") { latest.delete("n:" + op.id); }
             });
             const missing = Array.from(latest.keys()).filter(function (key) {
                 const id = key.slice(2);
-                if (key[0] === "a") {
-                    const op = latest.get(key);
-                    const mark = items.get(id);
-                    return Boolean((op.mark && !(mark === "owned" || mark === op.mark)) || (op.details && !details.has(id) && !details.has(op.id)));
-                }
+                if (key[0] === "m") { const mark = items.get(id); return !(mark === "owned" || mark === latest.get(key).mark); }
+                if (key[0] === "n") { return !details.has(id) && !details.has(latest.get(key).id); }
                 const now = key[0] === "c" ? entryText(custom.get(id)) : key[0] === "k" ? entryText(corrections.get(id)) :
                     key[0] === "d" ? entryText(details.get(id)) : (items.get(id) || null);
                 return now !== latest.get(key);

@@ -1105,14 +1105,17 @@ def evaluate_approval(issue: dict, comment: dict, config: dict, root: Path, open
                 suggested.setdefault(key, line["index"])
     pending = pending_entries(open_prs or [], f"{config['approval']['branchPrefix']}{number}", root, brands, git)
     limit = max_year(root)
+    # Every comparison key of a name, as the catalogue check and apply compare them ("Casio FX-999X" is "FX-999X").
     seen: set[tuple[str, str]] = set()
     for i, row in enumerate(rows):
         entry = {"index": i, **approve_line(row, index, brands, config, limit, pending, suggested)}
         if entry["status"] == "APPROVED":
-            key = (entry["record"]["b"], compact(entry["record"]["m"]))
-            if key in seen:
+            code = entry["record"]["b"]
+            keys = {(code, key) for key in brands.keys(entry["record"]["m"], code)}
+            if keys & seen:
                 entry.update(status="REFUSED", reason="the same model as another line of this approval", record=None)
-            seen.add(key)
+            else:
+                seen |= keys
         result["entries"].append(entry)
     approved = sum(1 for e in result["entries"] if e["status"] == "APPROVED")
     result["counts"] = {"submitted": len(rows), "APPROVED": approved, "REFUSED": len(rows) - approved}

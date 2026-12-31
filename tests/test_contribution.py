@@ -609,6 +609,12 @@ class ApprovalTests(Sandbox):
                 cc.apply(result, CONFIG, self.tmp)
         self.assertEqual(cc.load_json(self.tmp / "data" / "contributed-entries.json")["entries"], [])
 
+    def test_the_same_model_twice_with_and_without_the_brand_is_refused_not_failing_apply(self) -> None:
+        result = self.approve([f"Casio | Casio FX-999X | | | {DATAMATH}", f"Casio | FX-999X | | | {DATAMATH}"])
+        self.assertEqual([e["status"] for e in result["entries"]], ["APPROVED", "REFUSED"])
+        self.assertIn("another line of this approval", result["entries"][1]["reason"])
+        self.assertFalse(result["accepted"])
+
     def test_models_in_open_catalogue_pull_requests_are_refused(self) -> None:
         contributed = json.dumps({"note": "n", "entries": [{"id": "m-casio-fx-991es-plus", "b": "casio", "m": "fx-991ES PLUS", "src": DATAMATH, "issue": 12}]})
         git = lambda *args: contributed if args[1].startswith("refs/remotes/origin/catalogue/issue-12:") else ""

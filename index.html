@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-STZIszwFAKhQ84XtqK1cBvqiXVvTegYE4BBLaPCUQR4='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XdkXhlZkMzifVjqfkBs4e3uQliwXo361RM1Mo1mqAn0='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="f7a8eb591f4cb969">
+<meta name="app-version" content="9c5232e3d43fd796">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1501,7 +1501,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
      * Changes are operations, not snapshots. Each save re-reads storage and replays the
      * unsaved operations on top, so another tab's changes are never overwritten wholesale.
      */
-    function applyOperation(data, op) {
+    function applyOperation(data, op, saved) {
         const items = data.items, custom = data.custom, corrections = data.corrections, details = data.details;
         if (op.type === "set") { if (op.value) { items.set(op.id, op.value); } else { items.delete(op.id); } }
         else if (op.type === "custom") {
@@ -1516,7 +1516,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             // The user's own details for a calculator (any identifier); null removes them.
             if (op.entry) { details.set(op.id, op.entry); } else { details.delete(op.id); }
         }
-        else if (op.type === "adopt") { adoptOperation(data, op); }
+        else if (op.type === "adopt") { adoptOperation(data, op, saved); }
         else if (op.type === "merge") {
             Transfer.merge(items, op.items).forEach(function (status, id) { items.set(id, status); });
             Transfer.mergeCustom(custom, op.custom).forEach(function (entry, id) { custom.set(id, entry); });
@@ -1543,8 +1543,12 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
      *   ones are merged, others stay under the old identifier (as for renamed calculators).
      * - When the added calculator is gone already (moved before), a mark or details that an earlier change put back
      *   under its identifier are moved the same way, so replaying earlier changes never leaves them behind.
+     * - saved: this window already stored the move, but without Web Locks it is not confirmed yet. If another window
+     *   overwrote it with older data, the mark and details it carried (op.mark, op.details) are put back on the
+     *   catalogue entry. A move that was never stored does not do this, so it cannot bring back data another
+     *   window removed before the move was saved.
      */
-    function adoptOperation(data, op) {
+    function adoptOperation(data, op, saved) {
         const items = data.items, custom = data.custom, corrections = data.corrections, details = data.details;
         const entry = custom.get(op.id);
         if (entry && (entry.b !== op.b || entry.m !== op.m)) { return; }
@@ -1557,7 +1561,11 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             if (!details.has(op.to)) { details.set(op.to, details.get(op.id)); details.delete(op.id); }
             else if (JSON.stringify(details.get(op.to)) === JSON.stringify(details.get(op.id))) { details.delete(op.id); }
         }
-        if (!entry) { return; }
+        if (!entry) {
+            if (saved && op.mark && items.get(op.to) !== "owned" && items.get(op.to) !== op.mark) { items.set(op.to, op.mark); }
+            if (saved && op.details && !details.has(op.to) && !details.has(op.id)) { details.set(op.to, op.details); }
+            return;
+        }
         const calc = State.baseCatalogue && State.baseCatalogue.byId.get(op.to);
         const fix = calc ? Adopt.fix(entry, calc) : null;
         if (fix) { corrections.set(op.to, Object.freeze(Object.assign({}, fix, corrections.get(op.to) || {}))); }
@@ -1576,7 +1584,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
 
     function recompute() {
         const data = copyBase();
-        State.unconfirmed.concat(State.pending).forEach(function (op) { applyOperation(data, op); });
+        State.unconfirmed.forEach(function (op) { applyOperation(data, op, true); });
+        State.pending.forEach(function (op) { applyOperation(data, op); });
         State.collection = { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: State.collection.updatedAt, items: data.items,
             custom: data.custom, corrections: data.corrections, details: data.details };
         refreshCatalogue();
@@ -1806,7 +1815,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 // Replayed on freshly read data, this window's changes can take the collection past the limits
                 // together with another window's: then they are not saved (a change that does not grow it is).
                 const confirmed = copyBase();
-                State.unconfirmed.forEach(function (p) { applyOperation(confirmed, p); });
+                State.unconfirmed.forEach(function (p) { applyOperation(confirmed, p, true); });
                 const data = copyData(confirmed);
                 State.pending.forEach(function (p) { applyOperation(data, p); });
                 // A restore puts back what this window already showed, so it is not checked.
@@ -1926,13 +1935,22 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 } else if (op.type === "adopt") {
                     // Moving an added calculator to the catalogue removes it and its mark under the old identifier. Its
                     // details may stay there (when the catalogue entry has others), so earlier expectations for them go.
+                    // The catalogue entry must carry the mark and details the move carried ("a:", checked below).
                     latest.set("c:" + op.id, null); latest.set("s:" + op.id, null); latest.delete("d:" + op.id);
+                    if (op.mark || op.details) { latest.set("a:" + op.to, op); }
                 } else {
                     latest.set("s:" + op.id, op.value || null);
                 }
+                // A later change of the catalogue entry's mark or details replaces what a move expected there.
+                if (op.type === "set" || op.type === "details") { latest.delete("a:" + op.id); }
             });
             const missing = Array.from(latest.keys()).filter(function (key) {
                 const id = key.slice(2);
+                if (key[0] === "a") {
+                    const op = latest.get(key);
+                    const mark = items.get(id);
+                    return Boolean((op.mark && !(mark === "owned" || mark === op.mark)) || (op.details && !details.has(id) && !details.has(op.id)));
+                }
                 const now = key[0] === "c" ? entryText(custom.get(id)) : key[0] === "k" ? entryText(corrections.get(id)) :
                     key[0] === "d" ? entryText(details.get(id)) : (items.get(id) || null);
                 return now !== latest.get(key);
@@ -2514,7 +2532,9 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             return;
         }
         recoveryPanel();
-        const op = { type: "adopt", id: id, to: calc.id, b: match.entry.b, m: match.entry.m };
+        // The mark and details the move carries, so an unconfirmed move overwritten by another window can be made again.
+        const op = { type: "adopt", id: id, to: calc.id, b: match.entry.b, m: match.entry.m,
+            mark: State.collection.items.get(id) || null, details: both ? null : State.collection.details.get(id) || null };
         if (!fits(op)) { View.banner("size", TOO_LARGE, true); return; }
         commit(op).then(function (ok) {
             const kept = State.collection.custom.get(id);

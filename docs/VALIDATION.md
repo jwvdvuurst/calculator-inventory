@@ -17,6 +17,16 @@ State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and 
 | `npm test` (tests/) | 88 tests | pass |
 | Shared concurrency group on GitHub | Not observed live | not-run |
 
+Second round (two comments of the same review that were not in the first list):
+
+- **An overwritten move is made again.** Without Web Locks, the save check also checks the catalogue entry for the mark and details the move carried, and a move this window already stored puts them back after an overwrite. A move that was never stored does not, so nothing another window deleted comes back.
+- **Duplicates within one approval** are compared on all of a name's keys, as `apply` does. "Casio FX-999X" and "FX-999X" in one comment: the second line is refused, so `apply` does not fail.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| New browser test: overwritten move without Web Locks put back; with Web Locks a deleted calculator not brought back | Fails on the previous `index.html`, passes now | pass |
+| New Python test: the same model with and without the brand in one approval | pass | pass |
+
 ## Change of 2026-12-31: maintainer approval of uncertain models; added calculators that are now in the catalogue
 
 Branch `feature/catalogue-approve-and-adopt`. Python 3.13.5, Node.js 22.23.4, playwright-core 1.57.0 with its pinned Chromium.

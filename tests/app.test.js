@@ -2398,3 +2398,37 @@ test("without Web Locks, marking and editing an added calculator and then moving
     await assertClean(problems);
     await context.close();
 });
+
+test("without Web Locks, a move that another window overwrites with older data is made again; with them, a deleted calculator is not brought back", async () => {
+    const original = { schemaVersion: 4, items: { "u-hp41cmine": "owned" }, custom: { "u-hp41cmine": { b: "HP", m: "HP-41C" } },
+        corrections: {}, details: { "u-hp41cmine": { t: "mine" } } };
+    // The other window still had the collection from before the move and deleted the added calculator.
+    const deleted = JSON.stringify({ schemaVersion: 4, items: {}, custom: {}, corrections: {}, details: {} });
+    const init = { script: (a) => {
+        Object.defineProperty(Navigator.prototype, "locks", { get() { return undefined; } });
+        if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); }
+    }, arg: [KEY, JSON.stringify(original)] };
+    let { context, page, problems } = await open({ init });
+    await page.evaluate(([k, overwrite]) => {
+        document.querySelector('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]').click();
+        localStorage.setItem(k, overwrite); // before this window could confirm its save
+    }, [KEY, deleted]);
+    await page.waitForFunction(() => window.CALCINV.state().unconfirmed.length === 0, null, { timeout: 10000 });
+    assert.equal(await page.locator('[data-banner="save"]').count(), 0);
+    let saved = JSON.parse(await raw(page));
+    assert.deepEqual(saved.items, { "10482": "owned" }, "the mark the move carried is put back");
+    assert.deepEqual(saved.details, { "10482": { t: "mine" } });
+    assert.deepEqual(saved.custom, {});
+    await assertClean(problems);
+    await context.close();
+
+    // With Web Locks: deleted in another window before this window saved its move. Nothing comes back.
+    ({ context, page, problems } = await open({ init: seeded(JSON.stringify(original)) }));
+    await page.evaluate(([k, overwrite]) => localStorage.setItem(k, overwrite), [KEY, deleted]);
+    await page.click('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]');
+    await settle(page);
+    saved = JSON.parse(await raw(page));
+    assert.deepEqual([saved.items, saved.details, saved.custom], [{}, {}, {}]);
+    await assertClean(problems);
+    await context.close();
+});

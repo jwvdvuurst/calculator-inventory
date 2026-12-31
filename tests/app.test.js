@@ -2507,3 +2507,73 @@ test("without Web Locks, editing the moved calculator's note keeps checking the 
     await assertClean(problems);
     await context.close();
 });
+
+test("matching keeps '€': TI €-1796 and TI 1796 are different models", async () => {
+    const original = JSON.stringify({ schemaVersion: 4, items: {},
+        custom: { "u-tieuro1796": { b: "TI", m: "€-1796" }, "u-tiplain1796": { b: "TI", m: "TI-1796" } }, corrections: {}, details: {} });
+    const { context, page, problems } = await open({ init: seeded(original) });
+    const offered = await page.evaluate(() => { const s = window.CALCINV.state();
+        return window.CALCINV.Adopt.matches(s.baseCatalogue, s.collection.custom, new Set()).map((m) => [m.id, m.candidates.map((c) => c.id)]); });
+    assert.deepEqual(offered, [["u-tieuro1796", ["m-ti-euro-1796"]], ["u-tiplain1796", ["43056"]]]);
+    await assertClean(problems);
+    await context.close();
+});
+
+const noLocks = (original) => ({ script: (a) => {
+    Object.defineProperty(Navigator.prototype, "locks", { get() { return undefined; } });
+    if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); }
+}, arg: [KEY, original] });
+
+test("without Web Locks, a move of a calculator another window deleted before the save moves nothing and brings nothing back", async () => {
+    const original = JSON.stringify({ schemaVersion: 4, items: { "u-hp41cmine": "owned" }, custom: { "u-hp41cmine": { b: "HP", m: "HP-41C" } },
+        corrections: {}, details: { "u-hp41cmine": { t: "mine" } } });
+    const deleted = JSON.stringify({ schemaVersion: 4, items: {}, custom: {}, corrections: {}, details: {} });
+    const { context, page, problems } = await open({ init: noLocks(original) });
+    const unconfirmed = await page.evaluate(([k, text]) => {
+        localStorage.setItem(k, text); // deleted in another window; this window still offers the move
+        document.querySelector('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]').click();
+        return window.CALCINV.state().unconfirmed.map((op) => op.type);
+    }, [KEY, deleted]);
+    assert.deepEqual(unconfirmed, [], "a move that moved nothing is not kept for replay");
+    await page.waitForTimeout(1500); // longer than a verification round
+    const saved = JSON.parse(await raw(page));
+    assert.deepEqual([saved.items, saved.details, saved.custom, saved.corrections], [{}, {}, {}, {}]);
+    assert.equal(await page.locator('[data-banner="save"]').count(), 0);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("without Web Locks, an overwrite that drops the move's year correction is repaired; a later correction replaces it", async () => {
+    const original = JSON.stringify({ schemaVersion: 4, items: { "u-hp41cmine": "owned" }, custom: { "u-hp41cmine": { b: "HP", m: "HP-41C", y: 1980 } },
+        corrections: {}, details: {} });
+    // Another window keeps the moved mark but not the correction.
+    const overwrite = JSON.stringify({ schemaVersion: 4, items: { "10482": "owned" }, custom: {}, corrections: {}, details: {} });
+    let { context, page, problems } = await open({ init: noLocks(original) });
+    await page.evaluate(([k, text]) => {
+        document.querySelector('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]').click();
+        localStorage.setItem(k, text);
+    }, [KEY, overwrite]);
+    await page.waitForFunction(() => window.CALCINV.state().unconfirmed.length === 0, null, { timeout: 10000 });
+    assert.equal(await page.locator('[data-banner="save"]').count(), 0);
+    let saved = JSON.parse(await raw(page));
+    assert.deepEqual(saved.corrections, { "10482": { y: 1980 } }, "the correction the move made is put back");
+    assert.deepEqual(saved.items, { "10482": "owned" });
+    await assertClean(problems);
+    await context.close();
+
+    // Corrected again right after the move: the later correction is what must be stored, and nothing warns.
+    ({ context, page, problems } = await open({ init: noLocks(original) }));
+    await search(page, "HP 41C");
+    await page.evaluate(() => {
+        document.querySelector('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]').click();
+        document.querySelector('#list button[data-edit="10482"]').click();
+        document.getElementById("custom-year").value = "1979"; // back to the catalogue's year: the correction goes
+        document.getElementById("custom-form").requestSubmit();
+    });
+    await page.waitForFunction(() => window.CALCINV.state().unconfirmed.length === 0, null, { timeout: 10000 });
+    assert.equal(await page.locator('[data-banner="save"]').count(), 0);
+    saved = JSON.parse(await raw(page));
+    assert.deepEqual(saved.corrections, {});
+    await assertClean(problems);
+    await context.close();
+});

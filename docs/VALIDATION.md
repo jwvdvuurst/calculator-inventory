@@ -41,6 +41,8 @@ Third round (Copilot's review of `6bf98b5`):
 
 Fourth round (Copilot's review of `0194d52`): without Web Locks, the save check keeps the moved mark and the moved details as separate expectations. A later change of the catalogue entry's details replaces only the details expectation, and a mark change only the mark's. New browser test (move, edit the note, an overwrite that keeps the note but loses the mark: the mark is put back): fails on `93aa499`, passes now.
 
+Fifth round (Copilot's review of `06f1230`): a move that moved nothing when saved (the calculator was deleted in another window first) is not kept for replay; the correction a move made is recorded at save time, checked, put back after an overwrite, and replaced by a later correction; "€" counts in matching (TI €-1796 is not TI 1796). Three new browser tests: fail on `06f1230`, pass now.
+
 ## Change of 2026-12-31: maintainer approval of uncertain models; added calculators that are now in the catalogue
 
 Branch `feature/catalogue-approve-and-adopt`. Python 3.13.5, Node.js 22.23.4, playwright-core 1.57.0 with its pinned Chromium.

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-W5Y0TmioV9ZZqVh1+Z1jVdtseV/7r6yIsOZwi7Th/RQ='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Oru9i8DJ+6IFK1ZJudQgPP7vuT7Jvqu1UaZKjtITNU8='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="60fc1d9360117ee7">
+<meta name="app-version" content="dfebc59d17046242">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1516,7 +1516,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             // The user's own details for a calculator (any identifier); null removes them.
             if (op.entry) { details.set(op.id, op.entry); } else { details.delete(op.id); }
         }
-        else if (op.type === "adopt") { adoptOperation(data, op, saved); }
+        else if (op.type === "adopt") { return adoptOperation(data, op, saved); }
         else if (op.type === "merge") {
             Transfer.merge(items, op.items).forEach(function (status, id) { items.set(id, status); });
             Transfer.mergeCustom(custom, op.custom).forEach(function (entry, id) { custom.set(id, entry); });
@@ -1544,9 +1544,11 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
      * - When the added calculator is gone already (moved before), a mark or details that an earlier change put back
      *   under its identifier are moved the same way, so replaying earlier changes never leaves them behind.
      * - saved: this window already stored the move, but without Web Locks it is not confirmed yet. If another window
-     *   overwrote it with older data, the mark and details it carried (op.mark, op.details) are put back on the
-     *   catalogue entry. A move that was never stored does not do this, so it cannot bring back data another
-     *   window removed before the move was saved.
+     *   overwrote it with older data, the mark, details and correction it carried (op.mark, op.details, op.fix) are
+     *   put back on the catalogue entry. A move that was never stored, or that moved nothing when it was stored
+     *   (save() does not keep it then), does not do this, so it cannot bring back data deleted before it was saved.
+     * Returns true when it moved the added calculator. op.fix is the correction of the last such application: the one
+     * save() stored.
      */
     function adoptOperation(data, op, saved) {
         const items = data.items, custom = data.custom, corrections = data.corrections, details = data.details;
@@ -1564,12 +1566,14 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         if (!entry) {
             if (saved && op.mark && items.get(op.to) !== "owned" && items.get(op.to) !== op.mark) { items.set(op.to, op.mark); }
             if (saved && op.details && !details.has(op.to) && !details.has(op.id)) { details.set(op.to, op.details); }
-            return;
+            if (saved && op.fix) { corrections.set(op.to, Object.freeze(Object.assign({}, op.fix, corrections.get(op.to) || {}))); }
+            return false;
         }
         const calc = State.baseCatalogue && State.baseCatalogue.byId.get(op.to);
-        const fix = calc ? Adopt.fix(entry, calc) : null;
-        if (fix) { corrections.set(op.to, Object.freeze(Object.assign({}, fix, corrections.get(op.to) || {}))); }
+        op.fix = calc ? Adopt.fix(entry, calc) : null;
+        if (op.fix) { corrections.set(op.to, Object.freeze(Object.assign({}, op.fix, corrections.get(op.to) || {}))); }
         custom.delete(op.id);
+        return true;
     }
 
     function copyData(data) {
@@ -1817,7 +1821,10 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 const confirmed = copyBase();
                 State.unconfirmed.forEach(function (p) { applyOperation(confirmed, p, true); });
                 const data = copyData(confirmed);
-                State.pending.forEach(function (p) { applyOperation(data, p); });
+                // A move that found nothing to move (another window deleted the calculator first) is not kept as unconfirmed,
+                // so a later replay can never put back what was deleted before it was saved.
+                const moved = new Set();
+                State.pending.forEach(function (p) { if (applyOperation(data, p) === true) { moved.add(p); } });
                 // A restore puts back what this window already showed, so it is not checked.
                 if (!State.pending.some(function (p) { return p.type === "restore"; }) && !withinLimits(data, confirmed)) {
                     State.pending = [];
@@ -1833,7 +1840,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 ok = Storage.write(next);
                 if (ok) {
                     if (!Saving.locked()) {
-                        State.unconfirmed = State.unconfirmed.concat(State.pending.filter(function (p) { return p.type === "set" || p.type === "custom" || p.type === "correct" || p.type === "details" || p.type === "adopt"; }));
+                        State.unconfirmed = State.unconfirmed.concat(State.pending.filter(function (p) { return p.type === "set" || p.type === "custom" || p.type === "correct" || p.type === "details" || (p.type === "adopt" && moved.has(p)); }));
                     }
                     State.writable = true; State.lock = null; State.lockedRaw = null; State.base = data; State.pending = []; State.collection.updatedAt = next.updatedAt; Storage.requestPersistence();
                     State.storedRaw = Storage.lastWritten; State.storedVersion = Collection.SCHEMA_VERSION; State.storedAliased = false;
@@ -1942,17 +1949,24 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                     latest.set("c:" + op.id, null); latest.set("s:" + op.id, null); latest.delete("d:" + op.id);
                     if (op.mark) { latest.set("m:" + op.to, op); }
                     if (op.details) { latest.set("n:" + op.to, op); }
+                    if (op.fix) { latest.set("f:" + op.to, op); }
                 } else {
                     latest.set("s:" + op.id, op.value || null);
                 }
                 // A later change of the catalogue entry's mark, or of its details, replaces only that part of what a move expected there.
                 if (op.type === "set") { latest.delete("m:" + op.id); }
                 if (op.type === "details") { latest.delete("n:" + op.id); }
+                if (op.type === "correct") { latest.delete("f:" + op.id); }
             });
             const missing = Array.from(latest.keys()).filter(function (key) {
                 const id = key.slice(2);
                 if (key[0] === "m") { const mark = items.get(id); return !(mark === "owned" || mark === latest.get(key).mark); }
                 if (key[0] === "n") { return !details.has(id) && !details.has(latest.get(key).id); }
+                if (key[0] === "f") {
+                    // Each corrected field must be there; a value the user had corrected before wins, so any value counts.
+                    const fix = corrections.get(id) || {};
+                    return Object.keys(latest.get(key).fix).some(function (field) { return fix[field] === undefined; });
+                }
                 const now = key[0] === "c" ? entryText(custom.get(id)) : key[0] === "k" ? entryText(corrections.get(id)) :
                     key[0] === "d" ? entryText(details.get(id)) : (items.get(id) || null);
                 return now !== latest.get(key);
@@ -2387,8 +2401,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         MAX_KEPT: 2000,
         index: null,
         kept: null,
-        /** A model name as a comparison key. Unlike the search, "+" counts ("48G+" is not "48G"); calcuseum's "(version-N)" does not. */
-        key(text) { return Query.compact(Query.normalise(String(text).replace(/\s*\(version-[0-9]+\)/gi, "").replace(/\+/g, " plus "))); },
+        /** A model name as a comparison key. Unlike the search, "+" and "€" count ("48G+" is not "48G", "€-1796" not "1796"); calcuseum's "(version-N)" does not. */
+        key(text) { return Query.compact(Query.normalise(String(text).replace(/\s*\(version-[0-9]+\)/gi, "").replace(/\+/g, " plus ").replace(/€/g, " euro "))); },
         /** The keys of a name: alone, and after each name of its brand ("HP 41C", "Hewlett Packard 41C"). */
         keys(brand, name) {
             const model = Adopt.key(name);

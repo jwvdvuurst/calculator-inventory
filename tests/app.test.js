@@ -2331,3 +2331,70 @@ test("moving to a chosen catalogue version; without Web Locks it settles without
     await assertClean(problems);
     await context.close();
 });
+
+test("a move uses the added calculator as stored: not moved when another window renamed it; its latest year becomes the correction", async () => {
+    const seed = JSON.stringify({ schemaVersion: 4, items: { "u-hp41cmine": "wish" }, custom: { "u-hp41cmine": { b: "HP", m: "HP-41C" } },
+        corrections: {}, details: {} });
+    // Another window renames it after this one showed the match (a write in the same document fires no storage event).
+    const otherWindow = (page, entry) => page.evaluate(([k, e]) => {
+        const data = JSON.parse(localStorage.getItem(k)); data.custom["u-hp41cmine"] = e; localStorage.setItem(k, JSON.stringify(data));
+    }, [KEY, entry]);
+    let { context, page, problems } = await open({ init: seeded(seed) });
+    await otherWindow(page, { b: "HP", m: "HP-41CX" });
+    await page.click('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]');
+    await settle(page);
+    let saved = JSON.parse(await raw(page));
+    assert.deepEqual(saved.custom, { "u-hp41cmine": { b: "HP", m: "HP-41CX" } }, "the renamed calculator is kept");
+    assert.deepEqual(saved.items, { "u-hp41cmine": "wish" });
+    assert.match(await page.textContent("#adopt-status"), /Not moved: this calculator was changed in another window/);
+    await assertClean(problems);
+    await context.close();
+
+    ({ context, page, problems } = await open({ init: seeded(seed) }));
+    await otherWindow(page, { b: "HP", m: "HP-41C", y: 1981, f: "Desktop" });
+    await page.click('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]');
+    await settle(page);
+    saved = JSON.parse(await raw(page));
+    assert.deepEqual(saved.custom, {});
+    assert.deepEqual(saved.items, { "10482": "wish" });
+    assert.deepEqual(saved.corrections, { "10482": { y: 1981, f: "Desktop" } }, "the year and type as stored when the move was saved");
+    await assertClean(problems);
+    await context.close();
+});
+
+test("without Web Locks, marking and editing an added calculator and then moving it at once leaves nothing behind and no warning", async () => {
+    const original = JSON.stringify({ schemaVersion: 4, items: { "u-hp41cmine": "wish" }, custom: { "u-hp41cmine": { b: "HP", m: "HP-41C" } },
+        corrections: {}, details: { "u-hp41cmine": { c: "good" } } });
+    const init = { script: (a) => {
+        Object.defineProperty(Navigator.prototype, "locks", { get() { return undefined; } });
+        if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); }
+    }, arg: [KEY, original] };
+    const { context, page, problems } = await open({ init });
+    await search(page, "HP-41C");
+    // In one task, so the verification timer cannot confirm the edit before the move: both stay unconfirmed.
+    const pending = await page.evaluate(() => {
+        document.querySelector('#list button[data-edit="u-hp41cmine"]').click();
+        document.getElementById("custom-year").value = "1981";
+        const owned = document.querySelector('input[name="custom-status"][value="owned"]');
+        owned.checked = true;
+        owned.dispatchEvent(new Event("change"));
+        document.getElementById("d-note").value = "newer note";
+        document.getElementById("custom-form").requestSubmit();
+        document.querySelector('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]').click();
+        return window.CALCINV.state().unconfirmed.map((op) => op.type + ":" + op.id);
+    });
+    assert.ok(pending.includes("adopt:u-hp41cmine") && pending.some((p) => p !== "adopt:u-hp41cmine" && p.endsWith(":u-hp41cmine")),
+        "the edit and the move are both unconfirmed: " + pending.join(", "));
+    const shown = await shownData(page);
+    assert.deepEqual(shown.items, { "10482": "owned" }, "replaying the earlier mark does not bring it back under the old identifier");
+    assert.deepEqual(shown.details, { "10482": { c: "good", t: "newer note" } });
+    await page.waitForFunction(() => window.CALCINV.state().unconfirmed.length === 0, null, { timeout: 10000 });
+    assert.equal(await page.locator('[data-banner="save"]').count(), 0);
+    const saved = JSON.parse(await raw(page));
+    assert.deepEqual(saved.items, { "10482": "owned" });
+    assert.deepEqual(saved.custom, {});
+    assert.deepEqual(saved.details, { "10482": { c: "good", t: "newer note" } });
+    assert.deepEqual(saved.corrections, { "10482": { y: 1981 } });
+    await assertClean(problems);
+    await context.close();
+});

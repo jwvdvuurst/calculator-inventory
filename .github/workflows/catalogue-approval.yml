@@ -19,9 +19,13 @@ on:
 
 permissions: {}
 
+# The same group as the suggestion check (catalogue-contribution.lock.yml): approvals and checks run one at a time
+# for the whole repository, so each rechecks the open catalogue pull requests after the previous one published.
+# queue: max keeps every waiting run; without it a newer comment would cancel a waiting one, unanswered.
 concurrency:
-  group: catalogue-approval
+  group: catalogue-suggestion
   cancel-in-progress: false
+  queue: max
 
 jobs:
   approve:

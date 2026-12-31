@@ -136,6 +136,7 @@ HP | 10bII | | | https://example.org/hp-10bii
 - An accepted approval goes through the same `apply`, `generate-catalogue.py --reuse-pinned-listing`, `check-diff` and both test suites as a verified addition. The entries get `"approvedBy": "<maintainer>"` and the maintainer's sources in `src`. The branch is `catalogue/approved-N`; the PR is assigned to the maintainer and says that the models were not verified by the automated evidence check.
 - The workflow replies with one comment (its own hidden marker), updated when the approval is posted again. `result.json` is kept as an artifact for 90 days.
 - It works whether or not pull-request mode is on: posting the command is the explicit request.
+- It shares the concurrency group `catalogue-suggestion` (queued, nothing cancelled) with the suggestion check, so the two never check the open catalogue PRs at the same moment and publish the same model twice. An approval posted during a check waits for it.
 
 ## Contracts
 

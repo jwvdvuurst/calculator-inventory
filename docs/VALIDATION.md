@@ -4,6 +4,19 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-31: fixes from the Copilot review of PR #14
+
+- **Move checks what it moves.** The `adopt` operation carries the confirmed brand and model, and does nothing when the stored entry differs. The correction is worked out when the operation is applied, from the entry as stored. A replay after the move moves a mark or details that earlier unconfirmed changes put back under the old identifier. `Saving.verify` no longer expects those details under the old identifier.
+- **Approvals and checks run one at a time.** The approval workflow uses the suggestion check's concurrency group `catalogue-suggestion` with `queue: max`, so approvals and checks never read the open catalogue PRs at the same time, and no waiting approval is dropped.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| New test: renamed by another window, not moved; year and type from the stored entry | Fails on the previous `index.html`, passes now | pass |
+| New test: without Web Locks, mark, edit and move in one task; nothing left under the old identifier, no warning | Fails on the previous `index.html`, passes now | pass |
+| `python -I -m unittest discover -s tests -p "test_*.py"` | 148 tests | pass |
+| `npm test` (tests/) | 88 tests | pass |
+| Shared concurrency group on GitHub | Not observed live | not-run |
+
 ## Change of 2026-12-31: maintainer approval of uncertain models; added calculators that are now in the catalogue
 
 Branch `feature/catalogue-approve-and-adopt`. Python 3.13.5, Node.js 22.23.4, playwright-core 1.57.0 with its pinned Chromium.

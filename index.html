@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-r8ykfN2MxAfY8FiYkM88BYWAFAGyrLBYa+ns7z83pj0='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-STZIszwFAKhQ84XtqK1cBvqiXVvTegYE4BBLaPCUQR4='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="cf37848b5aa85cb8">
+<meta name="app-version" content="f7a8eb591f4cb969">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1516,22 +1516,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             // The user's own details for a calculator (any identifier); null removes them.
             if (op.entry) { details.set(op.id, op.entry); } else { details.delete(op.id); }
         }
-        else if (op.type === "adopt") {
-            // An added calculator is now in the catalogue (the user chose to move it): its mark moves (owned beats wish),
-            // its details move unless the catalogue calculator has details of its own (then they stay under the old
-            // identifier, as for renamed calculators), its differing year or type becomes a correction (the user's
-            // existing corrections win), and the added calculator goes. Nothing happens if it is gone already.
-            if (custom.has(op.id)) {
-                if (items.has(op.id)) {
-                    const a = items.get(op.id), b = items.get(op.to);
-                    items.set(op.to, a === "owned" || b === "owned" ? "owned" : "wish");
-                    items.delete(op.id);
-                }
-                if (details.has(op.id) && !details.has(op.to)) { details.set(op.to, details.get(op.id)); details.delete(op.id); }
-                if (op.fix) { corrections.set(op.to, Object.freeze(Object.assign({}, op.fix, corrections.get(op.to) || {}))); }
-                custom.delete(op.id);
-            }
-        }
+        else if (op.type === "adopt") { adoptOperation(data, op); }
         else if (op.type === "merge") {
             Transfer.merge(items, op.items).forEach(function (status, id) { items.set(id, status); });
             Transfer.mergeCustom(custom, op.custom).forEach(function (entry, id) { custom.set(id, entry); });
@@ -1546,6 +1531,37 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             details.clear(); op.details.forEach(function (entry, id) { details.set(id, entry); });
         }
         else if (op.type === "clear") { items.clear(); custom.clear(); corrections.clear(); details.clear(); }
+    }
+
+    /**
+     * An added calculator is now in the catalogue (the user chose to move it). Replayed on freshly read data, so:
+     * - The added calculator must still be the one the user confirmed (op.b, op.m). If another window changed its
+     *   brand or model meanwhile, nothing moves.
+     * - The year or type that becomes a correction is worked out here, from the entry as stored now and the catalogue
+     *   entry; the user's existing corrections win.
+     * - The mark moves (owned beats wish). The details move unless the catalogue entry has details of its own: equal
+     *   ones are merged, others stay under the old identifier (as for renamed calculators).
+     * - When the added calculator is gone already (moved before), a mark or details that an earlier change put back
+     *   under its identifier are moved the same way, so replaying earlier changes never leaves them behind.
+     */
+    function adoptOperation(data, op) {
+        const items = data.items, custom = data.custom, corrections = data.corrections, details = data.details;
+        const entry = custom.get(op.id);
+        if (entry && (entry.b !== op.b || entry.m !== op.m)) { return; }
+        if (items.has(op.id)) {
+            const a = items.get(op.id), b = items.get(op.to);
+            items.set(op.to, a === "owned" || b === "owned" ? "owned" : "wish");
+            items.delete(op.id);
+        }
+        if (details.has(op.id)) {
+            if (!details.has(op.to)) { details.set(op.to, details.get(op.id)); details.delete(op.id); }
+            else if (JSON.stringify(details.get(op.to)) === JSON.stringify(details.get(op.id))) { details.delete(op.id); }
+        }
+        if (!entry) { return; }
+        const calc = State.baseCatalogue && State.baseCatalogue.byId.get(op.to);
+        const fix = calc ? Adopt.fix(entry, calc) : null;
+        if (fix) { corrections.set(op.to, Object.freeze(Object.assign({}, fix, corrections.get(op.to) || {}))); }
+        custom.delete(op.id);
     }
 
     function copyData(data) {
@@ -1908,8 +1924,9 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 } else if (op.type === "details") {
                     latest.set("d:" + op.id, entryText(op.entry));
                 } else if (op.type === "adopt") {
-                    // Moving an added calculator to the catalogue removes it and its mark under the old identifier.
-                    latest.set("c:" + op.id, null); latest.set("s:" + op.id, null);
+                    // Moving an added calculator to the catalogue removes it and its mark under the old identifier. Its
+                    // details may stay there (when the catalogue entry has others), so earlier expectations for them go.
+                    latest.set("c:" + op.id, null); latest.set("s:" + op.id, null); latest.delete("d:" + op.id);
                 } else {
                     latest.set("s:" + op.id, op.value || null);
                 }
@@ -2497,10 +2514,13 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             return;
         }
         recoveryPanel();
-        const op = { type: "adopt", id: id, to: calc.id, fix: fix };
+        const op = { type: "adopt", id: id, to: calc.id, b: match.entry.b, m: match.entry.m };
         if (!fits(op)) { View.banner("size", TOO_LARGE, true); return; }
         commit(op).then(function (ok) {
-            $("adopt-status").textContent = ok ? "Moved: " + calc.title + " now carries your mark" + (both ? "" : " and details") + "." : "";
+            const kept = State.collection.custom.get(id);
+            $("adopt-status").textContent = !ok ? "" : kept
+                ? "Not moved: this calculator was changed in another window. Check it and try again."
+                : "Moved: " + calc.title + " now carries your mark" + (both ? "" : " and details") + ".";
             View.refreshRows();
             const next = $("adopt-list").querySelector("button");
             if (next) { next.focus(); }

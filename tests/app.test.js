@@ -2577,3 +2577,43 @@ test("without Web Locks, an overwrite that drops the move's year correction is r
     await assertClean(problems);
     await context.close();
 });
+
+test("without Web Locks, notes left under the added calculator (both had notes) are put back after an overwrite drops them", async () => {
+    const original = JSON.stringify({ schemaVersion: 4, items: { "u-hp41cmine": "owned" }, custom: { "u-hp41cmine": { b: "HP", m: "HP-41C" } },
+        corrections: {}, details: { "u-hp41cmine": { t: "mine" }, "10482": { t: "theirs" } } });
+    const overwrite = JSON.stringify({ schemaVersion: 4, items: { "10482": "owned" }, custom: {}, corrections: {}, details: { "10482": { t: "theirs" } } });
+    const { context, page, problems } = await open({ init: noLocks(original) });
+    await page.evaluate(([k, text]) => {
+        document.querySelector('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]').click();
+        localStorage.setItem(k, text);
+    }, [KEY, overwrite]);
+    await page.waitForFunction(() => window.CALCINV.state().unconfirmed.length === 0, null, { timeout: 10000 });
+    assert.equal(await page.locator('[data-banner="save"]').count(), 0);
+    const saved = JSON.parse(await raw(page));
+    assert.deepEqual(saved.details, { "10482": { t: "theirs" }, "u-hp41cmine": { t: "mine" } }, "nothing is dropped");
+    await assertClean(problems);
+    await context.close();
+});
+
+test("without Web Locks, a move records what it moved when saved: a mark removed and a note changed elsewhere first are not brought back", async () => {
+    const original = JSON.stringify({ schemaVersion: 4, items: { "u-hp41cmine": "owned" }, custom: { "u-hp41cmine": { b: "HP", m: "HP-41C" } },
+        corrections: {}, details: { "u-hp41cmine": { t: "old" } } });
+    // Another window removed the mark and changed the note before this window saved its move ...
+    const changed = JSON.stringify({ schemaVersion: 4, items: {}, custom: { "u-hp41cmine": { b: "HP", m: "HP-41C" } }, corrections: {},
+        details: { "u-hp41cmine": { t: "new" } } });
+    // ... and then overwrote the move with data that has none of it.
+    const blank = JSON.stringify({ schemaVersion: 4, items: {}, custom: {}, corrections: {}, details: {} });
+    const { context, page, problems } = await open({ init: noLocks(original) });
+    await page.evaluate(([k, first, second]) => {
+        localStorage.setItem(k, first);
+        document.querySelector('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]').click();
+        localStorage.setItem(k, second);
+    }, [KEY, changed, blank]);
+    await page.waitForFunction(() => window.CALCINV.state().unconfirmed.length === 0, null, { timeout: 10000 });
+    assert.equal(await page.locator('[data-banner="save"]').count(), 0);
+    const saved = JSON.parse(await raw(page));
+    assert.deepEqual(saved.items, {}, "the mark the other window removed stays removed");
+    assert.deepEqual(saved.details, { "10482": { t: "new" } }, "the note as it was when the move was saved");
+    await assertClean(problems);
+    await context.close();
+});

@@ -43,6 +43,8 @@ Fourth round (Copilot's review of `0194d52`): without Web Locks, the save check 
 
 Fifth round (Copilot's review of `06f1230`): a move that moved nothing when saved (the calculator was deleted in another window first) is not kept for replay; the correction a move made is recorded at save time, checked, put back after an overwrite, and replaced by a later correction; "€" counts in matching (TI €-1796 is not TI 1796). Three new browser tests: fail on `06f1230`, pass now.
 
+Sixth round (Copilot's review of `78273e5`): the move records what it moved when it is saved, from the data read then, instead of a snapshot taken at the click, so a mark or note another window removed or changed first is not brought back. Details left under the old identifier (both had details) are recorded, checked and put back after an overwrite. Two new browser tests: fail on `78273e5`, pass now.
+
 ## Change of 2026-12-31: maintainer approval of uncertain models; added calculators that are now in the catalogue
 
 Branch `feature/catalogue-approve-and-adopt`. Python 3.13.5, Node.js 22.23.4, playwright-core 1.57.0 with its pinned Chromium.

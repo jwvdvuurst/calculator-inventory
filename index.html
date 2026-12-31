@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Oru9i8DJ+6IFK1ZJudQgPP7vuT7Jvqu1UaZKjtITNU8='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xRq5vIaAB+LikbvPouMfRYj7bt9pZ30c/q8kF7RFVxo='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="dfebc59d17046242">
+<meta name="app-version" content="ea373dece53b0c3f">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1544,16 +1544,19 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
      * - When the added calculator is gone already (moved before), a mark or details that an earlier change put back
      *   under its identifier are moved the same way, so replaying earlier changes never leaves them behind.
      * - saved: this window already stored the move, but without Web Locks it is not confirmed yet. If another window
-     *   overwrote it with older data, the mark, details and correction it carried (op.mark, op.details, op.fix) are
-     *   put back on the catalogue entry. A move that was never stored, or that moved nothing when it was stored
-     *   (save() does not keep it then), does not do this, so it cannot bring back data deleted before it was saved.
-     * Returns true when it moved the added calculator. op.fix is the correction of the last such application: the one
-     * save() stored.
+     *   overwrote it with older data, what the stored move did is put back: the mark and details it moved (op.mark,
+     *   op.details), the details it left under the old identifier (op.kept) and the correction it made (op.fix). A move
+     *   that was never stored, or that moved nothing when it was stored (save() does not keep it then), does not do
+     *   this, so it cannot bring back data deleted before it was saved.
+     * Returns true when it moved the added calculator. Each such application records op.mark, op.details, op.kept and
+     * op.fix from the data it moved; the last one is the application save() stored, on freshly read data, so a mark or
+     * details another window changed or removed before the save are recorded as they were then.
      */
     function adoptOperation(data, op, saved) {
         const items = data.items, custom = data.custom, corrections = data.corrections, details = data.details;
         const entry = custom.get(op.id);
-        if (entry && (entry.b !== op.b || entry.m !== op.m)) { return; }
+        if (entry && (entry.b !== op.b || entry.m !== op.m)) { return false; }
+        const mark = items.get(op.id) || null, own = details.get(op.id) || null, theirs = details.get(op.to) || null;
         if (items.has(op.id)) {
             const a = items.get(op.id), b = items.get(op.to);
             items.set(op.to, a === "owned" || b === "owned" ? "owned" : "wish");
@@ -1566,9 +1569,13 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         if (!entry) {
             if (saved && op.mark && items.get(op.to) !== "owned" && items.get(op.to) !== op.mark) { items.set(op.to, op.mark); }
             if (saved && op.details && !details.has(op.to) && !details.has(op.id)) { details.set(op.to, op.details); }
+            if (saved && op.kept && !details.has(op.id)) { details.set(op.id, op.kept); }
             if (saved && op.fix) { corrections.set(op.to, Object.freeze(Object.assign({}, op.fix, corrections.get(op.to) || {}))); }
             return false;
         }
+        op.mark = mark;
+        op.details = own && !theirs ? own : null;
+        op.kept = own && theirs && JSON.stringify(own) !== JSON.stringify(theirs) ? own : null;
         const calc = State.baseCatalogue && State.baseCatalogue.byId.get(op.to);
         op.fix = calc ? Adopt.fix(entry, calc) : null;
         if (op.fix) { corrections.set(op.to, Object.freeze(Object.assign({}, op.fix, corrections.get(op.to) || {}))); }
@@ -1950,18 +1957,20 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                     if (op.mark) { latest.set("m:" + op.to, op); }
                     if (op.details) { latest.set("n:" + op.to, op); }
                     if (op.fix) { latest.set("f:" + op.to, op); }
+                    if (op.kept) { latest.set("o:" + op.id, op); } // details left under the old identifier
                 } else {
                     latest.set("s:" + op.id, op.value || null);
                 }
                 // A later change of the catalogue entry's mark, or of its details, replaces only that part of what a move expected there.
                 if (op.type === "set") { latest.delete("m:" + op.id); }
-                if (op.type === "details") { latest.delete("n:" + op.id); }
+                if (op.type === "details") { latest.delete("n:" + op.id); latest.delete("o:" + op.id); }
                 if (op.type === "correct") { latest.delete("f:" + op.id); }
             });
             const missing = Array.from(latest.keys()).filter(function (key) {
                 const id = key.slice(2);
                 if (key[0] === "m") { const mark = items.get(id); return !(mark === "owned" || mark === latest.get(key).mark); }
                 if (key[0] === "n") { return !details.has(id) && !details.has(latest.get(key).id); }
+                if (key[0] === "o") { return !details.has(id); }
                 if (key[0] === "f") {
                     // Each corrected field must be there; a value the user had corrected before wins, so any value counts.
                     const fix = corrections.get(id) || {};
@@ -2561,9 +2570,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             return;
         }
         recoveryPanel();
-        // The mark and details the move carries, so an unconfirmed move overwritten by another window can be made again.
-        const op = { type: "adopt", id: id, to: calc.id, b: match.entry.b, m: match.entry.m,
-            mark: State.collection.items.get(id) || null, details: both ? null : State.collection.details.get(id) || null };
+        // What the move carries (mark, details, correction) is recorded when it is saved, from the data read then.
+        const op = { type: "adopt", id: id, to: calc.id, b: match.entry.b, m: match.entry.m };
         if (!fits(op)) { View.banner("size", TOO_LARGE, true); return; }
         commit(op).then(function (ok) {
             const kept = State.collection.custom.get(id);

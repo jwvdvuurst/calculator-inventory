@@ -119,6 +119,24 @@ sequenceDiagram
 
 Deterministic outcomes always win over the agent: a line `prepare` marked `DUPLICATE` or `REJECTED` stays so, whatever the agent says. The one exception is also deterministic: `process` raises a line rejected only for its brand to `UNCERTAIN` when a brand register lists the brand. The agent can only ever lower a line to a more cautious status. It can raise one only to `VERIFIED`, and `process` checks that claim in full.
 
+## Maintainer approval
+
+For models the check left `UNCERTAIN` that the maintainer researched and wants in the catalogue ([ADR 0005](../adr/0005-maintainer-approval-by-comment.md)). The maintainer comments on the suggestion issue:
+
+```text
+/catalogue-approve
+Casio | fx-9860G II | 2008 | Graphing | https://example.org/fx-9860g-ii https://example.org/manual.pdf
+HP | 10bII | | | https://example.org/hp-10bii
+```
+
+- One line per model: `brand | model | year | type | sources`. Year (`1976`, or `~1976` when approximate) and type may be empty; the type must be one the catalogue uses. Sources: 1 to 3 https addresses separated by spaces; any site, since the maintainer vouches for them.
+- `.github/workflows/catalogue-approval.yml` handles the comment. It runs **no AI**. It starts only for a comment by the repository owner on an issue, and the script checks again that the author is `maintainer` in the configuration and that the issue has the `catalogue-suggestion` label.
+- `approve` checks every line: a brand the app has (a new brand is still a change to the app), the model not in the catalogue and not in an open `catalogue/issue-*` or `catalogue/approved-*` branch, year and type valid, sources well-formed. A model close to a catalogue entry, or not one of the suggested lines, is flagged, not refused.
+- **All or nothing.** If any line is refused, nothing is added; the reply says which line and why. Correct it and post the approval again.
+- An accepted approval goes through the same `apply`, `generate-catalogue.py --reuse-pinned-listing`, `check-diff` and both test suites as a verified addition. The entries get `"approvedBy": "<maintainer>"` and the maintainer's sources in `src`. The branch is `catalogue/approved-N`; the PR is assigned to the maintainer and says that the models were not verified by the automated evidence check.
+- The workflow replies with one comment (its own hidden marker), updated when the approval is posted again. `result.json` is kept as an artifact for 90 days.
+- It works whether or not pull-request mode is on: posting the command is the explicit request.
+
 ## Contracts
 
 | Contract | Version | Produced by | Consumed by |
@@ -180,9 +198,9 @@ After changing the workflow source, recompile with gh-aw v1.5.6: `gh aw compile 
 | Secret **`CATALOGUE_PR_TOKEN`** | A fine-grained token with *Contents* and *Pull requests* read/write on this repository only. A PR opened with the default `GITHUB_TOKEN` does not start the CI workflow. With this token it does. Without it the workflow still works, but the PR's checks show only after the maintainer pushes to it or reruns them | Optional |
 | Settings → Actions → General → **Allow GitHub Actions to create and approve pull requests** | Needed for `GITHUB_TOKEN` to open the PR (when `CATALOGUE_PR_TOKEN` is not set). The workflow never approves | For PR mode |
 | Labels `catalogue-suggestion`, `catalogue-verify` | Trigger and recheck | Yes |
-| Branch protection or a ruleset on `main` | Requires the PR and its checks; no direct pushes | Strongly recommended |
+| Branch protection or a ruleset on `main` | Requires the PR and its checks; no direct pushes. `catalogue/issue-*` and `catalogue/approved-*` must stay writable for the workflows | Strongly recommended |
 
-Job permissions are declared per job in the lock file: the agent job has read only; the write permissions exist only in `submit_verification`, which runs no AI. No paid service other than the Copilot plan is used. See [operations.md](operations.md#activation) for the exact steps.
+Job permissions are declared per job in the lock file: the agent job has read only; the write permissions exist only in `submit_verification`, which runs no AI. The approval workflow has no permissions at the top level and `contents`, `issues` and `pull-requests: write` in its one job, which runs no AI either; it uses the same optional `CATALOGUE_PR_TOKEN`. No paid service other than the Copilot plan is used. See [operations.md](operations.md#activation) for the exact steps.
 
 ## Evaluation in the privileged job
 
@@ -213,12 +231,13 @@ These are the checks `process` runs, in order, for each line. Each check that fa
 ## Known limitations and future improvements
 
 - **Partly tested on GitHub.** Two dispatched dry runs passed (runs 52747797103 and 52751737980; see [VALIDATION.md](../VALIDATION.md)). They covered Copilot, the firewall and threat detection. Label triggers, report comments and PR creation are still untested.
-- **Used for triage (owner's decision, 2026-12-30).** In both dry runs, none of the 5 real models was verified. The reports help the maintainer: they catch duplicates, unknown brands and malformed lines, and they give a head start on research. Most additions still need the maintainer's own check, through [data/manual-entries.json](../../data/manual-entries.json).
+- **Used for triage (owner's decision, 2026-12-30).** In the dry runs, none of the real models was verified. The reports help the maintainer: they catch duplicates, unknown brands and malformed lines, and they give a head start on research. Most additions still need the maintainer's own check; the result goes in through a [maintainer approval](#maintainer-approval) (since 2026-12-31) rather than by hand.
 - gh-aw is a technical preview (all releases pre-release). The lock file pins v1.5.6 and its actions by SHA; upgrades need a recompile and a review.
 - The agent can only use `web-fetch`: gh-aw's `web-search` is not available with the Copilot engine. It finds pages through the trusted sources' own URL patterns and indexes, so recall for obscure models is limited. This is acceptable, because precision comes first.
 - The evidence check matches exact quoted text. Pages that render their text with JavaScript give `UNCERTAIN`.
 - casio.com and hpmuseum.org refuse automated requests (403, 2026-12-30). They are marked `automatedAccess: false`: never fetched and never counted, not even as archived copies. Casio models therefore need casio.co.jp or two specialist sites. Recall for Casio and HP is lower; neither dry run verified any of the 5 real models.
 - Source families are per site. Two sites that copied from a third site they do not name count as independent.
 - Contributed entries have no form or tags unless confirmed. The maintainer can add them in review.
-- Not implemented: a scheduled sweep of unlabeled suggestions; a migration that moves a user's own added calculator onto the new catalogue entry (TODO, part 3).
+- Not implemented: a scheduled sweep of unlabeled suggestions.
+- When a release contains a model a user had added themselves, the app offers to move their mark and details to the catalogue entry (see [ARCHITECTURE.md](../ARCHITECTURE.md), "Added calculators now in the catalogue"). It matches exact brand and model names only, so a model the catalogue spells differently is not offered.
 - The repository is public while the catalogue data publication is not cleared; see [DATA-SOURCES.md](../../DATA-SOURCES.md) and [threat-model.md](threat-model.md).

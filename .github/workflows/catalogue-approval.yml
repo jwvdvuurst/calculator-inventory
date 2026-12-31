@@ -1,0 +1,153 @@
+name: Catalogue approval
+
+# The maintainer approves models the suggestion check left UNCERTAIN, after their own research, with a comment
+# on the suggestion issue:
+#
+#   /catalogue-approve
+#   Casio | fx-9860G II | 2008 | Graphing | https://example.org/page-1 https://example.org/page-2
+#
+# No AI. The same deterministic steps as a verified addition: check the lines, append them to
+# data/contributed-entries.json, regenerate, check the diff, run both test suites, push catalogue/approved-N and
+# open a pull request assigned to the maintainer. Nothing is merged. See docs/catalogue-contribution/README.md.
+#
+# Comment text is untrusted input even from the owner's account (a stolen session, a pasted text): it only
+# reaches scripts/catalogue_contribution.py as a file read from the API, never a ${{ }} expression in a shell.
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: catalogue-approval
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    # Only comments by the repository owner on an issue (not a pull request) that start with the command.
+    # scripts/catalogue_contribution.py checks the author again against the configured maintainer.
+    if: >-
+      github.event.issue.pull_request == null &&
+      github.event.comment.author_association == 'OWNER' &&
+      startsWith(github.event.comment.body, '/catalogue-approve')
+    # playwright-core 1.57.0 (tests/package-lock.json) cannot install Chromium on ubuntu-latest (26.04). Keep 24.04 until Playwright is upgraded.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      COMMENT_ID: ${{ github.event.comment.id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Check out the current default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Check the approval (deterministic)
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "$ISSUE_NUMBER" in (''|*[!0-9]*) echo "::error::invalid issue number"; exit 1;; esac
+          case "$COMMENT_ID" in (''|*[!0-9]*) echo "::error::invalid comment id"; exit 1;; esac
+          work="$RUNNER_TEMP/approval"
+          mkdir -p "$work"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" > "$work/issue.json"
+          gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID" > "$work/comment.json"
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefName --limit 100 > "$work/open-prs.json"
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            fetch --no-tags origin '+refs/heads/catalogue/*:refs/remotes/origin/catalogue/*'
+          python3 -I scripts/catalogue_contribution.py approve --issue "$work/issue.json" --comment "$work/comment.json" \
+            --open-prs "$work/open-prs.json" --out-dir "$work" --run-url "$RUN_URL" --github-output "$GITHUB_OUTPUT"
+          echo "work=$work" >> "$GITHUB_OUTPUT"
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          cat "$work/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Apply the approved additions and validate the change (deterministic)
+        id: apply
+        if: steps.check.outputs.accepted == 'true'
+        env:
+          WORK: ${{ steps.check.outputs.work }}
+          BASE: ${{ steps.check.outputs.base }}
+        run: |
+          set -euo pipefail
+          git switch -C "catalogue/approved-$ISSUE_NUMBER"
+          python3 -I scripts/catalogue_contribution.py apply --result "$WORK/result.json" --github-output "$GITHUB_OUTPUT"
+          python3 -I scripts/generate-catalogue.py --reuse-pinned-listing
+          python3 -I scripts/catalogue_contribution.py check-diff --base "$BASE" --issue "$ISSUE_NUMBER"
+          echo "Allowed-changes policy (check-diff): pass" >> "$WORK/validation.txt"
+          python3 -I -m unittest discover -s tests -p "test_*.py"
+          echo "Python tests: pass" >> "$WORK/validation.txt"
+      - name: Set up Node.js
+        if: steps.apply.outcome == 'success'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Browser tests
+        if: steps.apply.outcome == 'success'
+        working-directory: tests
+        env:
+          WORK: ${{ steps.check.outputs.work }}
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npx --no-install playwright-core install --with-deps chromium
+          npm test
+          echo "Browser tests: pass" >> "$WORK/validation.txt"
+      - name: Push the approval branch
+        id: push
+        if: steps.apply.outcome == 'success'
+        env:
+          PUSH_TOKEN: ${{ secrets.CATALOGUE_PR_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          git add -- data/contributed-entries.json data/catalogue.json data/catalogue-report.json index.html sw.js
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Catalogue: add calculators approved by the maintainer from #$ISSUE_NUMBER" -m "Approved in a comment on the suggestion issue: $RUN_URL"
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)" \
+            push --force origin "HEAD:refs/heads/catalogue/approved-$ISSUE_NUMBER"
+      - name: Open or update the pull request
+        id: pr
+        if: steps.push.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.CATALOGUE_PR_TOKEN || github.token }}
+          WORK: ${{ steps.check.outputs.work }}
+        run: |
+          set -euo pipefail
+          python3 -I scripts/catalogue_contribution.py render-pr --approval --result "$WORK/result.json" --added "$WORK/added.json" \
+            --validation "$WORK/validation.txt" --out-dir "$WORK" --run-url "$RUN_URL"
+          python3 -I scripts/catalogue_contribution.py publish-pr --approval --issue "$ISSUE_NUMBER" --title-file "$WORK/pr-title.txt" \
+            --body-file "$WORK/pr-body.md" --out "$WORK/pr.json"
+      - name: Reply on the issue
+        if: always() && steps.check.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORK: ${{ steps.check.outputs.work }}
+          ACCEPTED: ${{ steps.check.outputs.accepted }}
+          PR: ${{ steps.pr.outcome }}
+        run: |
+          set -euo pipefail
+          note=""
+          if [ "$ACCEPTED" = "true" ] && [ "$PR" != "success" ]; then
+            note="the automated checks of the change did not pass, so nothing was proposed (see the run log)"
+          fi
+          python3 -I scripts/catalogue_contribution.py render-report --approval --result "$WORK/result.json" --pr "$WORK/pr.json" \
+            --note "$note" --out "$WORK/report.md" --run-url "$RUN_URL"
+          python3 -I scripts/catalogue_contribution.py publish-comment --approval --issue "$ISSUE_NUMBER" --body-file "$WORK/report.md"
+      - name: Keep the result for auditing
+        if: always() && steps.check.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: catalogue-approval-result
+          path: ${{ steps.check.outputs.work }}/result.json
+          retention-days: 90

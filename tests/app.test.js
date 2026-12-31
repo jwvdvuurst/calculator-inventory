@@ -2218,3 +2218,116 @@ test("without renamed identifiers stored data is used as it is, with no banner a
     await assertClean(problems);
     await context.close();
 });
+
+// ---------------------------------------------------------------------------
+// Added calculators that a later catalogue has too
+// ---------------------------------------------------------------------------
+
+const adoptIds = (page) => page.$$eval("#adopt-list li", (lis) => lis.map((li) => li.dataset.id));
+const shownData = (page) => page.evaluate(() => { const c = window.CALCINV.state().collection;
+    return { items: Object.fromEntries(c.items), custom: Object.fromEntries(c.custom), details: Object.fromEntries(c.details),
+        corrections: Object.fromEntries(c.corrections) }; });
+
+test("an added calculator now in the catalogue is offered; moving it carries the mark, details and a differing year; a copy is kept", async () => {
+    // HP-41C is in the catalogue as HP 41C (1979, Pocket); Acme is not a catalogue brand; ZZ-999 is no catalogue model.
+    const original = JSON.stringify({ schemaVersion: 4, items: { "u-hp41cmine": "owned", "u-acme41c00": "wish" },
+        custom: { "u-hp41cmine": { b: "Hewlett Packard", m: "HP-41C", y: 1980, f: "pocket" }, "u-acme41c00": { b: "Acme", m: "41C" },
+            "u-commzz999": { b: "Commodore", m: "ZZ-999" } },
+        corrections: {}, details: { "u-hp41cmine": { c: "good", t: "from a fair" } } });
+    const messages = [];
+    const { context, page, problems } = await open({ init: seeded(original), dialog: (d) => { messages.push(d.message()); d.accept(); } });
+    const version = await page.evaluate(() => window.CALCINV.Storage.aliasVersion);
+    assert.equal(await raw(page), original, "not rewritten just by opening");
+    assert.match(await page.textContent('[data-banner="adopt"]'), /^A calculator you added is now in the catalogue/);
+    assert.equal(await page.isHidden("#adopt"), false);
+    assert.deepEqual(await adoptIds(page), ["u-hp41cmine"]);
+    assert.match(await page.textContent("#adopt-list"), /Yours: HP HP-41C \(1980, pocket\).*Catalogue: HP 41C \(1979, Pocket\)/);
+    await page.click('[data-banner="adopt"] button');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.adopt), "move");
+    await page.click('#adopt-list button[data-adopt="move"]');
+    await settle(page);
+    assert.match(messages[0], /Move your HP 41C to the catalogue's entry\? Your mark and details move there, your year is kept as your correction/);
+    const saved = JSON.parse(await raw(page));
+    assert.deepEqual(saved.items, { "10482": "owned", "u-acme41c00": "wish" });
+    assert.deepEqual(Object.keys(saved.custom), ["u-acme41c00", "u-commzz999"]);
+    assert.deepEqual(saved.details, { "10482": { c: "good", t: "from a fair" } });
+    assert.deepEqual(saved.corrections, { "10482": { y: 1980 } }, "the type differs only in case, so only the year is kept");
+    assert.equal(await raw(page, KEY + ".pre-adopt-" + version), original, "the record before the move is kept");
+    assert.match(await page.textContent("#recovery-pick"), /Before your calculators moved to catalogue/);
+    assert.equal(await page.locator('[data-banner="adopt"]').count(), 0);
+    assert.equal(await page.isHidden("#adopt"), true);
+    assert.match(await page.textContent("#adopt-status"), /Moved: HP 41C now carries your mark and details/);
+    await search(page, "HP 41C");
+    assert.match(await page.locator("#list li .meta").first().textContent(), /^1980.*corrected by you/);
+    assert.deepEqual(await stats(page), { owned: "1", wish: "1", total: (total + 2).toLocaleString("en-GB") });
+    await assertClean(problems);
+    await context.close();
+});
+
+test("several catalogue versions, owned beats wish, both with details; declining changes nothing; Keep mine is remembered", async () => {
+    const versions = await (async () => {
+        const { context, page } = await open();
+        const ids = await page.evaluate(() => window.CALCINV.state().baseCatalogue.calculators
+            .filter((c) => c.brand === "ti" && c.model.replace(/\s*\(version-[0-9]+\)/i, "") === "1000").map((c) => c.id));
+        await context.close();
+        return ids;
+    })();
+    assert.ok(versions.length >= 2, "the catalogue has several TI 1000 versions");
+    const original = JSON.stringify({ schemaVersion: 4, items: { "u-hp12cmine": "wish", "08314": "owned", "u-ti1000mine": "owned" },
+        custom: { "u-hp12cmine": { b: "HP", m: "12C" }, "u-ti1000mine": { b: "Texas Instruments", m: "TI-1000" } }, corrections: {},
+        details: { "u-hp12cmine": { t: "mine" }, "08314": { t: "theirs" } } });
+    let decline = true;
+    const messages = [];
+    const { context, page, problems } = await open({ init: seeded(original), dialog: (d) => {
+        messages.push(d.message());
+        if (decline) { decline = false; d.dismiss(); } else { d.accept(); }
+    } });
+    assert.match(await page.textContent('[data-banner="adopt"]'), /^2 calculators you added are now in the catalogue/);
+    assert.deepEqual(await adoptIds(page), ["u-hp12cmine", "u-ti1000mine"]);
+    const hp = '#adopt-list li[data-id="u-hp12cmine"]';
+    await page.click(`${hp} button[data-adopt="move"]`); // declined
+    assert.equal(await raw(page), original);
+    await page.click(`${hp} button[data-adopt="move"]`);
+    await settle(page);
+    assert.match(messages[1], /Your mark moves there.*Both have details: the catalogue entry's are kept, and yours stay in your backups under the old entry/);
+    let data = await shownData(page);
+    assert.equal(data.items["08314"], "owned", "owned beats wish");
+    assert.equal(data.items["u-hp12cmine"], undefined);
+    assert.deepEqual(data.details, { "08314": { t: "theirs" }, "u-hp12cmine": { t: "mine" } }, "nothing is dropped");
+    assert.deepEqual(data.corrections, {});
+    // TI 1000: a choice between the versions; Keep mine is remembered for all of them.
+    const ti = '#adopt-list li[data-id="u-ti1000mine"]';
+    assert.equal(await page.locator(`${ti} select option`).count(), versions.length);
+    await page.click(`${ti} button[data-adopt="keep"]`);
+    assert.equal(await page.locator('[data-banner="adopt"]').count(), 0);
+    assert.deepEqual(JSON.parse(await raw(page, "calcinv.adopt.kept.v1")).sort(), versions.map((id) => "u-ti1000mine>" + id).sort());
+    await page.reload();
+    await page.waitForSelector("#list li");
+    assert.equal(await page.locator('[data-banner="adopt"]').count(), 0);
+    data = await shownData(page);
+    assert.deepEqual(Object.keys(data.custom), ["u-ti1000mine"]);
+    await assertClean(problems);
+    await context.close();
+});
+
+test("moving to a chosen catalogue version; without Web Locks it settles without a warning", async () => {
+    const original = JSON.stringify({ schemaVersion: 4, items: { "u-ti1000mine": "wish" },
+        custom: { "u-ti1000mine": { b: "TI", m: "1000" } }, corrections: {}, details: {} });
+    const init = { script: (a) => {
+        Object.defineProperty(Navigator.prototype, "locks", { get() { return undefined; } });
+        if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); }
+    }, arg: [KEY, original] };
+    const { context, page, problems } = await open({ init });
+    const ti = '#adopt-list li[data-id="u-ti1000mine"]';
+    const second = await page.$eval(`${ti} select`, (s) => s.options[1].value);
+    await page.selectOption(`${ti} select`, second);
+    await page.click(`${ti} button[data-adopt="move"]`);
+    await settle(page);
+    await page.waitForFunction(() => window.CALCINV.state().unconfirmed.length === 0, null, { timeout: 10000 });
+    assert.equal(await page.locator('[data-banner="save"]').count(), 0);
+    const saved = JSON.parse(await raw(page));
+    assert.deepEqual(saved.items, { [second]: "wish" });
+    assert.deepEqual(saved.custom, {});
+    await assertClean(problems);
+    await context.close();
+});

@@ -3,6 +3,7 @@
     python -I scripts/catalogue_contribution.py prepare  --issue ISSUE.json --out BRIEF.json [--github-output FILE]
     python -I scripts/catalogue_contribution.py process  --issue ISSUE.json --agent-output OUTPUT.json --mode MODE
                                                          --out-dir DIR [--open-prs PRS.json] [--run-url URL]
+    python -I scripts/catalogue_contribution.py approve  --issue ISSUE.json --comment COMMENT.json --out-dir DIR [--open-prs PRS.json]
     python -I scripts/catalogue_contribution.py apply    --result DIR/result.json
     python -I scripts/catalogue_contribution.py check-diff --base REF --issue N
     python -I scripts/catalogue_contribution.py publish-comment --issue N --body-file FILE
@@ -19,7 +20,11 @@ process   validates the agent's proposal, binds it to the same issue and submiss
           evidence page again from trusted hosts only and checks the quoted text is on it, applies the
           acceptance policy, rechecks duplicates (catalogue and open suggestion pull requests) and
           writes result.json, report.md and, for verified additions, pr-body.md and pr-title.txt.
-apply     appends the verified entries of result.json to data/contributed-entries.json.
+approve   checks the maintainer's approval comment (models the check left UNCERTAIN, researched by the
+          maintainer): author, issue, format, brand, year, type, sources and duplicates; writes result.json
+          and the reply. No AI is involved.
+apply     appends the verified (or, for an accepted approval, the approved) entries of result.json to
+          data/contributed-entries.json.
 check-diff fails unless the working tree differs from REF only by appended entries for issue N and the
           artefacts generate-catalogue.py derives from them.
 publish-* create or update the one report comment and the one pull request per issue (needs gh and GH_TOKEN).
@@ -58,8 +63,10 @@ AGENT_ITEM_TYPE = "submit_verification"
 # Same rule as generate-catalogue.py: no markup, control, bidirectional-override or zero-width characters.
 UNSAFE_TEXT = re.compile(r"[\x00-\x1f\x7f<>\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 ID_PATTERN = re.compile(r"^(?:[0-9]{5,6}|m-[a-z0-9]+(?:-[a-z0-9]+)*)$")
-CONTRIBUTED_KEYS = {"id", "b", "m", "k", "y", "t", "f", "g", "src", "issue"}
-BRANCH_PATTERN = re.compile(r"^catalogue/issue-([1-9][0-9]{0,8})$")
+CONTRIBUTED_KEYS = {"id", "b", "m", "k", "y", "t", "f", "g", "src", "issue", "approvedBy"}
+# catalogue/issue-N: models the check verified; catalogue/approved-N: models the maintainer approved.
+BRANCH_PATTERN = re.compile(r"^catalogue/(?:issue|approved)-([1-9][0-9]{0,8})$")
+COMMENT_URL_PATTERN = re.compile(r"^https://github\.com/[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}/issues/[0-9]{1,9}#issuecomment-[0-9]{1,20}$")
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
 LOGIN_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 HOST_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
@@ -96,6 +103,11 @@ def load_config(path: Path = CONFIG) -> dict:
             raise ContributionError(f"invalid source {source!r}")
     if not LOGIN_PATTERN.fullmatch(config["maintainer"]):
         raise ContributionError("invalid maintainer login")
+    approval = config["approval"]
+    if (not re.fullmatch(r"/[a-z-]{3,40}", approval["command"])
+            or not BRANCH_PATTERN.fullmatch(approval["branchPrefix"] + "1") or not BRANCH_PATTERN.fullmatch(config["branchPrefix"] + "1")
+            or approval["branchPrefix"] == config["branchPrefix"] or approval["reportMarker"] == config["reportMarker"]):
+        raise ContributionError("invalid approval settings")
     policy = SourcePolicy(config)
     for register in config.get("brandRegisters", {}).get("pages", []):
         source = policy.classify(register.get("url", ""))
@@ -781,7 +793,7 @@ class Evaluator:
             return downgrade("DUPLICATE", "already in the catalogue (found again just before adding)")
         pending = {self.pending[(code, key)] for key in self.brands.keys(model, code) if (code, key) in self.pending}
         if pending:
-            return downgrade("DUPLICATE", f"already proposed in the open suggestion for issue #{min(pending)}")
+            return downgrade("DUPLICATE", f"already proposed in an open catalogue pull request for issue #{min(pending)}")
         addressed = {d["id"] for d in proposed.get("distinctFrom", [])}
         unaddressed = [d["id"] for d in line["possibleDuplicates"] if d["id"] not in addressed]
         if unaddressed:
@@ -892,14 +904,14 @@ def brand_listed(text: str, brand: str, register_format: str) -> str | None:
     return None
 
 
-def pending_entries(open_prs: list[dict], own_issue: int, root: Path, brands: BrandTable, git: Callable | None = None) -> dict[tuple[str, str], int]:
-    """Keys of entries in other open suggestion pull requests, read from their branches with git."""
+def pending_entries(open_prs: list[dict], own_branch: str, root: Path, brands: BrandTable, git: Callable | None = None) -> dict[tuple[str, str], int]:
+    """Keys of entries in the other open catalogue pull requests (verified or approved), read from their branches with git."""
     git = git or (lambda *args: subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8").stdout)
     found: dict[tuple[str, str], int] = {}
     for pr in open_prs:
         branch = pr.get("headRefName", "") if isinstance(pr, dict) else ""
         match = BRANCH_PATTERN.fullmatch(branch)
-        if not match or int(match.group(1)) == own_issue:
+        if not match or branch == own_branch:
             continue
         text = git("show", f"refs/remotes/origin/{branch}:data/contributed-entries.json")
         try:
@@ -935,7 +947,7 @@ def evaluate(issue: dict, agent_output: dict | None, config: dict, root: Path, f
     result["proposalErrors"] = [clip(e, 200) for e in errors]
     policy = SourcePolicy(config)
     fetcher = fetch or EvidenceFetcher(policy, config["limits"])
-    pending = pending_entries(open_prs or [], brief["issueNumber"], root, brands, git)
+    pending = pending_entries(open_prs or [], f"{config['branchPrefix']}{brief['issueNumber']}", root, brands, git)
     evaluator = Evaluator(config, index, brands, fetcher, pending, max_year(root))
     proposed = {entry["index"]: entry for entry in proposal["entries"]} if proposal else {}
     reason = None if proposal else "the verification output was missing or invalid, so nothing was verified"
@@ -963,15 +975,166 @@ def count(entries: list[dict]) -> dict:
     return counts
 
 
+# --------------------------------------------------------------------------- the maintainer's approval
+
+def approval_lines(body: object, config: dict) -> tuple[list[str], str | None]:
+    """The calculator lines of an approval comment (the command on the first line), or why there are none."""
+    settings = config["approval"]
+    if not isinstance(body, str) or len(body) > settings["maxCommentChars"]:
+        return [], "the comment is longer than allowed"
+    lines = [line.strip() for line in body.splitlines()]
+    if not lines or lines[0] != settings["command"]:
+        return [], f"the comment must start with {settings['command']} on a line of its own"
+    rows = [line for line in lines[1:] if line and not FENCE.match(line)]
+    if not rows:
+        return [], "no calculators after the command; give one 'brand | model | year | type | sources' line per model"
+    if len(rows) > config["limits"]["maxEntries"]:
+        return [], f"more than {config['limits']['maxEntries']} calculators in one approval"
+    return rows, None
+
+
+def approve_line(line: str, index: CatalogueIndex, brands: BrandTable, config: dict, year_limit: int,
+                 pending: dict[tuple[str, str], int], suggested: dict[str, int]) -> dict:
+    """One 'brand | model | year | type | sources' line of the maintainer: APPROVED with its record, or REFUSED and why.
+    The maintainer's research is trusted; the line is still held to the catalogue's rules (known brand, form and
+    year range, sources, no duplicate) because it changes the catalogue every user gets."""
+    limits, settings = config["limits"], config["approval"]
+    fields = [part.strip() for part in line.split("|")]
+    submitted = {"brand": clip(fields[0], limits["maxBrandChars"]), "model": clip(fields[1] if len(fields) > 1 else "", limits["maxModelChars"]),
+                 "year": clip(fields[2] if len(fields) > 2 else "", 5), "type": clip(fields[3] if len(fields) > 3 else "", limits["maxTypeChars"])}
+    entry = {"submitted": submitted, "status": "REFUSED", "reason": "", "record": None, "normalised": None, "sources": [],
+             "warnings": [], "matches": [], "suggestedLine": None}
+
+    def refuse(reason: str) -> dict:
+        entry["reason"] = reason
+        return entry
+
+    if len(line) > settings["maxLineChars"]:
+        return refuse("the line is longer than allowed")
+    if UNSAFE_TEXT.search(line):
+        return refuse("the line contains characters that are not allowed (markup, control or invisible characters)")
+    if len(fields) != 5:
+        return refuse("a line needs five fields: brand | model | year | type | sources (year and type may be empty)")
+    brand, model, year, form, sources = (re.sub(r"\s+", " ", f) for f in fields)
+    code = brands.resolve(brand)
+    if code is None:
+        return refuse("the brand is not one the app has; adding a brand is a change to the app, made by hand first")
+    if not model or len(model) > limits["maxModelChars"]:
+        return refuse("the model is empty or longer than allowed")
+    model, prefixed = display_model(model, code)
+    record: dict = {"b": code, "m": model}
+    if prefixed:
+        record["k"] = prefixed
+    if year:
+        found = re.fullmatch(r"(~?)([0-9]{4})", year)
+        if not found or int(found.group(2)) > year_limit:
+            return refuse(f"the year must be four digits, '~' for an approximate year, at most {year_limit}, or empty")
+        record["t"] = year
+        if int(found.group(2)) >= 1900:
+            record["y"] = int(found.group(2))
+    if form:
+        canonical = {f.casefold(): f for f in index.forms}.get(form.casefold())
+        if canonical is None:
+            return refuse("the type is not one the catalogue uses (" + ", ".join(index.forms) + "); leave it empty or use one of those")
+        record["f"] = canonical
+    urls = sources.split(" ") if sources else []
+    if not urls or len(urls) > settings["maxSources"] or not all(SourcePolicy.host_of(url) for url in urls):
+        return refuse(f"give 1 to {settings['maxSources']} https sources, separated by spaces")
+    record["src"] = "; ".join(dict.fromkeys(urls))
+    record["approvedBy"] = config["maintainer"]
+    matches = index.matches(code, model)
+    if matches:
+        entry["matches"] = [index.describe(rid) for rid in matches[:5]]
+        return refuse("already in the catalogue")
+    pending_issue = {pending[(code, key)] for key in brands.keys(model, code) if (code, key) in pending}
+    if pending_issue:
+        return refuse(f"already proposed in an open catalogue pull request for issue #{min(pending_issue)}")
+    near = index.near(code, model)
+    if near:
+        entry["matches"] = [index.describe(rid) for rid in near]
+        entry["warnings"].append("similar catalogue entries exist; check that this is a different model")
+    lines = {suggested[key] for key in brands.keys(model, code) | brands.keys(prefixed or model, code) if key in suggested}
+    if lines:
+        entry["suggestedLine"] = min(lines) + 1
+    else:
+        entry["warnings"].append("not one of the calculators suggested in this issue")
+    entry.update(status="APPROVED", reason="approved by the maintainer", record=record, sources=urls,
+                 normalised={"brand": code, "brandName": brands.names[code], "model": model})
+    return entry
+
+
+def evaluate_approval(issue: dict, comment: dict, config: dict, root: Path, open_prs: list[dict] | None = None,
+                      git: Callable | None = None) -> dict:
+    """The whole approval check. accepted is true only when the maintainer wrote it and every line is APPROVED:
+    an approval is applied completely or not at all."""
+    brands = BrandTable(config)
+    index = load_index(root, brands)
+    number = issue.get("number")
+    if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+        raise ContributionError("the issue has no valid number")
+    login = comment.get("user", {}).get("login") if isinstance(comment.get("user"), dict) else None
+    url = comment.get("html_url")
+    url = url if isinstance(url, str) else ""
+    result = {"resultVersion": "1.0", "toolVersion": TOOL_VERSION, "issueNumber": number, "mode": "approval",
+              "approvedBy": None, "commentUrl": url if COMMENT_URL_PATTERN.fullmatch(url) else "",
+              "accepted": False, "problems": [], "entries": [], "counts": {}}
+    labels = {label.get("name") for label in issue.get("labels", []) if isinstance(label, dict)}
+    problems = result["problems"]
+    # The workflow only starts for the repository owner; this is the second, independent check.
+    if not isinstance(login, str) or login.casefold() != config["maintainer"].casefold():
+        problems.append("only the maintainer can approve calculators for the catalogue")
+    if "pull_request" in issue:
+        problems.append("approvals are made on a suggestion issue, not on a pull request")
+    if config["suggestionLabel"] not in labels:
+        problems.append(f"the issue does not have the {config['suggestionLabel']} label")
+    if not str(comment.get("issue_url", "")).endswith(f"/issues/{number}"):
+        problems.append("the comment does not belong to this issue")
+    rows, problem = approval_lines(comment.get("body"), config)
+    if problem:
+        problems.append(problem)
+    if problems:
+        result["counts"] = {"submitted": len(rows), "APPROVED": 0, "REFUSED": 0}
+        return result
+    result["approvedBy"] = config["maintainer"]
+    # The suggested lines, to say which approved model was suggested where.
+    suggested: dict[str, int] = {}
+    brief = prepare(issue, config, index, brands)
+    for line in brief["entries"]:
+        if line["brandCode"]:
+            for key in brands.keys(line["submitted"]["model"], line["brandCode"]):
+                suggested.setdefault(key, line["index"])
+    pending = pending_entries(open_prs or [], f"{config['approval']['branchPrefix']}{number}", root, brands, git)
+    limit = max_year(root)
+    seen: set[tuple[str, str]] = set()
+    for i, row in enumerate(rows):
+        entry = {"index": i, **approve_line(row, index, brands, config, limit, pending, suggested)}
+        if entry["status"] == "APPROVED":
+            key = (entry["record"]["b"], compact(entry["record"]["m"]))
+            if key in seen:
+                entry.update(status="REFUSED", reason="the same model as another line of this approval", record=None)
+            seen.add(key)
+        result["entries"].append(entry)
+    approved = sum(1 for e in result["entries"] if e["status"] == "APPROVED")
+    result["counts"] = {"submitted": len(rows), "APPROVED": approved, "REFUSED": len(rows) - approved}
+    result["accepted"] = approved == len(rows)
+    return result
+
+
 # --------------------------------------------------------------------------- applying
 
 def apply(result: dict, config: dict, root: Path) -> list[dict]:
-    """Append the VERIFIED entries of a result to data/contributed-entries.json, rechecking everything."""
+    """Append the VERIFIED entries of a check result, or the APPROVED entries of an accepted approval, to
+    data/contributed-entries.json, rechecking everything."""
     if result.get("resultVersion") != "1.0":
         raise ContributionError("unsupported result version")
     issue = result["issueNumber"]
     if not isinstance(issue, int) or issue < 1:
         raise ContributionError("invalid issue number")
+    approval = result.get("mode") == "approval"
+    if approval and result.get("accepted") is not True:
+        raise ContributionError("the approval was not accepted, so nothing is added")
+    wanted = "APPROVED" if approval else "VERIFIED"
+    approver = config["maintainer"] if approval else None
     brands = BrandTable(config)
     index = load_index(root, brands)
     path = root / "data" / "contributed-entries.json"
@@ -982,12 +1145,12 @@ def apply(result: dict, config: dict, root: Path) -> list[dict]:
     limit = max_year(root)
     added = []
     for outcome in result["entries"]:
-        if outcome["status"] != "VERIFIED":
+        if outcome["status"] != wanted:
             continue
         record = dict(outcome["record"])
         if index.matches(record["b"], record["m"]):
             raise ContributionError(f"{record['m']} is already in the catalogue: process the issue again")
-        validate_record(record, brands, index, limit)
+        validate_record(record, brands, index, limit, approver)
         base = f"m-{record['b']}-{slug(record['m'])}"[:37].rstrip("-")
         rid, n = base, 2
         while rid in ids:
@@ -1002,9 +1165,12 @@ def apply(result: dict, config: dict, root: Path) -> list[dict]:
     return added
 
 
-def validate_record(record: dict, brands: BrandTable, index: CatalogueIndex, limit: int) -> None:
+def validate_record(record: dict, brands: BrandTable, index: CatalogueIndex, limit: int, approver: str | None = None) -> None:
+    """approver: the maintainer for an approved record, which must name them; None for a verified one, which must not."""
     if set(record) - (CONTRIBUTED_KEYS - {"id", "issue"}) or record.get("b") not in brands.names:
         raise ContributionError("invalid record keys or brand")
+    if record.get("approvedBy") != approver:
+        raise ContributionError("the record's approver does not match how it was added")
     for key in ("m", "k", "t", "f"):
         value = record.get(key, "")
         if not isinstance(value, str) or len(value) > (60 if key == "m" else 200) or UNSAFE_TEXT.search(value):
@@ -1191,6 +1357,70 @@ def render_pr(result: dict, config: dict, added: list[dict], validation: list[st
     return title, "\n".join(lines) + "\n"
 
 
+def render_approval_report(result: dict, config: dict, pr_url: str | None = None, pr_note: str = "", run_url: str = "") -> str:
+    """The reply to the maintainer's approval comment."""
+    policy = SourcePolicy(config)
+    lines = [config["approval"]["reportMarker"], "### Catalogue approval", ""]
+    if result["problems"]:
+        lines += ["The approval was not processed:", ""] + [f"- {md(p)}" for p in result["problems"]]
+        lines += ["", f"Write `{config['approval']['command']}` on the first line, then one `brand | model | year | type | sources` line per model."]
+    else:
+        lines += ["| # | Brand | Model | Year | Type | Outcome | Notes |", "| --- | --- | --- | --- | --- | --- | --- |"]
+        for entry in result["entries"]:
+            record = entry["record"] or {}
+            notes = [md(entry["reason"])] if entry["status"] == "REFUSED" else []
+            if entry["matches"]:
+                notes.append(("in the catalogue as " if entry["status"] == "REFUSED" else "similar: ")
+                             + ", ".join(md(f"{m['model']} ({m['id']})") for m in entry["matches"][:3]))
+            if entry["suggestedLine"]:
+                notes.append(f"suggested on line {entry['suggestedLine']}")
+            notes += [md(w) for w in entry["warnings"]]
+            if entry["sources"]:
+                notes.append("sources: " + ", ".join(link(url, policy) for url in entry["sources"]))
+            lines.append(f"| {entry['index'] + 1} | {md(entry['submitted']['brand'])} | {md(record.get('m', entry['submitted']['model']))} | "
+                         f"{md(record.get('t', '')) or '–'} | {md(record.get('f', '')) or '–'} | {entry['status'].capitalize()} | {'; '.join(notes) or '–'} |")
+        c = result["counts"]
+        lines += ["", f"Lines: {c['submitted']} · Approved: {c['APPROVED']} · Refused: {c['REFUSED']}", ""]
+        if not result["accepted"]:
+            lines.append("Nothing was added: an approval is applied completely or not at all. Correct the refused lines and post the approval again.")
+        elif pr_url:
+            lines.append(f"The approved calculators are in pull request {pr_url}. Review and merge it to add them to the catalogue.")
+        else:
+            lines.append(f"No pull request was opened: {md(pr_note) if pr_note else 'see the run log'}.")
+    lines += ["", f"<sub>Catalogue approval {TOOL_VERSION}; deterministic checks only, no AI."
+              + (f" [Run log]({run_url})" if run_url.startswith("https://github.com/") else "") + "</sub>"]
+    return "\n".join(lines) + "\n"
+
+
+def render_approval_pr(result: dict, config: dict, added: list[dict], validation: list[str], run_url: str = "") -> tuple[str, str]:
+    policy = SourcePolicy(config)
+    issue = result["issueNumber"]
+    title = f"Catalogue: add {len(added)} calculator{'s' if len(added) != 1 else ''} approved by the maintainer from #{issue}"
+    comment = f"[this comment]({result['commentUrl']})" if COMMENT_URL_PATTERN.fullmatch(result.get("commentUrl", "")) else "a comment"
+    lines = [f"Suggested in #{issue}; approved by the maintainer ({md(result['approvedBy'])}) in {comment} after their own research. "
+             "These models were not verified by the automated evidence check: the sources below are the maintainer's.", "",
+             "### Added to `data/contributed-entries.json`", ""]
+    by_model = {(e["b"], e["m"]): e for e in added}
+    for entry in result["entries"]:
+        record = entry["record"]
+        added_entry = by_model.get((record["b"], record["m"]), {})
+        details = [f"`{md(added_entry.get('id', '?'))}`", md(entry["normalised"]["brandName"] + " " + record["m"])]
+        details.append(f"year {md(record['t'])}" if "t" in record else "year unknown")
+        details.append(md(record["f"]) if "f" in record else "type unknown")
+        details.append(f"suggested on line {entry['suggestedLine']}" if entry["suggestedLine"] else "not in the suggestion")
+        lines.append("- " + " · ".join(details))
+        lines += [f"  - Source: {link(url, policy)}" for url in entry["sources"]]
+        if entry["matches"]:
+            lines.append("  - Similar catalogue entries: " + ", ".join(md(f"{m['model']} ({m['id']})") for m in entry["matches"][:5]))
+        lines += [f"  - Warning: {md(w)}" for w in entry["warnings"]]
+    lines += ["", "### Checks run before this pull request was opened", ""]
+    lines += [f"- {md(item)}" for item in validation] or ["- none recorded"]
+    lines += ["", "### Reviewer checklist", "", "- [ ] Brand, model, year and type are as intended",
+              "- [ ] The model is not a variant of an existing entry", "- [ ] Each source is the page the research relied on",
+              "", "This pull request was not merged or approved automatically." + (f" [Run log]({run_url})" if run_url.startswith("https://github.com/") else "")]
+    return title, "\n".join(lines) + "\n"
+
+
 # --------------------------------------------------------------------------- publishing (GitHub)
 
 def gh(*args: str) -> str:
@@ -1204,10 +1434,10 @@ def repository() -> str:
     return repo
 
 
-def publish_comment(issue: int, body_file: Path, config: dict, run: Callable = gh) -> str:
-    """Update this workflow's report comment on the issue, or create it: one report per issue."""
+def publish_comment(issue: int, body_file: Path, config: dict, run: Callable = gh, approval: bool = False) -> str:
+    """Update this workflow's report comment on the issue, or create it: one report (and one approval reply) per issue."""
     repo = repository()
-    marker = config["reportMarker"]
+    marker = config["approval"]["reportMarker"] if approval else config["reportMarker"]
     comments = json.loads(run("api", "--paginate", "--slurp", f"repos/{repo}/issues/{issue}/comments") or "[]")
     flat = [c for page in comments for c in (page if isinstance(page, list) else [page])]
     own = [c for c in flat if isinstance(c, dict) and str(c.get("body", "")).startswith(marker)
@@ -1219,10 +1449,10 @@ def publish_comment(issue: int, body_file: Path, config: dict, run: Callable = g
     return "created"
 
 
-def publish_pr(issue: int, title_file: Path, body_file: Path, config: dict, run: Callable = gh) -> dict:
-    """Create the pull request for catalogue/issue-N, or update the open one; assign and ask the maintainer to review."""
+def publish_pr(issue: int, title_file: Path, body_file: Path, config: dict, run: Callable = gh, approval: bool = False) -> dict:
+    """Create the pull request for catalogue/issue-N (or catalogue/approved-N), or update the open one; assign and ask the maintainer to review."""
     repo = repository()
-    branch = f"{config['branchPrefix']}{issue}"
+    branch = f"{config['approval']['branchPrefix'] if approval else config['branchPrefix']}{issue}"
     if not BRANCH_PATTERN.fullmatch(branch):
         raise ContributionError("invalid branch")
     title = title_file.read_text(encoding="utf-8").strip()[:200]
@@ -1276,6 +1506,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out-dir", type=Path, required=True)
     p.add_argument("--run-url", default="")
     p.add_argument("--github-output")
+    p = sub.add_parser("approve")
+    p.add_argument("--issue", type=Path, required=True)
+    p.add_argument("--comment", type=Path, required=True)
+    p.add_argument("--open-prs", type=Path)
+    p.add_argument("--out-dir", type=Path, required=True)
+    p.add_argument("--run-url", default="")
+    p.add_argument("--github-output")
     p = sub.add_parser("apply")
     p.add_argument("--result", type=Path, required=True)
     p.add_argument("--github-output")
@@ -1288,20 +1525,24 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--validation", type=Path, required=True)
     p.add_argument("--out-dir", type=Path, required=True)
     p.add_argument("--run-url", default="")
+    p.add_argument("--approval", action="store_true")
     p = sub.add_parser("render-report")
     p.add_argument("--result", type=Path, required=True)
     p.add_argument("--pr", type=Path)
     p.add_argument("--note", default="")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--run-url", default="")
+    p.add_argument("--approval", action="store_true")
     p = sub.add_parser("publish-comment")
     p.add_argument("--issue", type=int, required=True)
     p.add_argument("--body-file", type=Path, required=True)
+    p.add_argument("--approval", action="store_true")
     p = sub.add_parser("publish-pr")
     p.add_argument("--issue", type=int, required=True)
     p.add_argument("--title-file", type=Path, required=True)
     p.add_argument("--body-file", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--approval", action="store_true")
     args = parser.parse_args(argv)
     config = load_config()
     try:
@@ -1329,6 +1570,18 @@ def main(argv: list[str] | None = None) -> int:
                                                "verified": result["counts"].get("VERIFIED", 0), "proposal_valid": str(result["proposalValid"]).lower()})
             print(json.dumps({"event": "processed", "issue": result["issueNumber"], "mode": args.mode, "counts": result["counts"],
                               "proposalValid": result["proposalValid"], "metrics": result["metrics"]}))
+        elif args.command == "approve":
+            issue = load_json(args.issue)
+            comment = load_json(args.comment)
+            open_prs = load_json(args.open_prs) if args.open_prs else []
+            result = evaluate_approval(issue, comment, config, ROOT, open_prs=open_prs)
+            args.out_dir.mkdir(parents=True, exist_ok=True)
+            write_json(args.out_dir / "result.json", result)
+            (args.out_dir / "report.md").write_text(render_approval_report(result, config, run_url=args.run_url), encoding="utf-8", newline="\n")
+            github_output(args.github_output, {"issue": result["issueNumber"], "accepted": str(result["accepted"]).lower(),
+                                               "approved": result["counts"].get("APPROVED", 0)})
+            print(json.dumps({"event": "approval-checked", "issue": result["issueNumber"], "accepted": result["accepted"],
+                              "counts": result["counts"], "problems": len(result["problems"])}))
         elif args.command == "apply":
             added = apply(load_json(args.result), config, ROOT)
             write_json(args.result.with_name("added.json"), added)
@@ -1342,19 +1595,21 @@ def main(argv: list[str] | None = None) -> int:
             return 1 if violations else 0
         elif args.command == "render-pr":
             validation = [line for line in args.validation.read_text(encoding="utf-8").splitlines() if line.strip()]
-            title, body = render_pr(load_json(args.result), config, load_json(args.added), validation, args.run_url)
+            render = render_approval_pr if args.approval else render_pr
+            title, body = render(load_json(args.result), config, load_json(args.added), validation, args.run_url)
             args.out_dir.mkdir(parents=True, exist_ok=True)
             (args.out_dir / "pr-title.txt").write_text(title + "\n", encoding="utf-8", newline="\n")
             (args.out_dir / "pr-body.md").write_text(body, encoding="utf-8", newline="\n")
         elif args.command == "render-report":
             pr = load_json(args.pr) if args.pr and args.pr.exists() else {}
             note = "; ".join(pr.get("notes", [])) if pr else args.note
-            text = render_report(load_json(args.result), config, pr.get("url"), note, args.run_url)
+            render = render_approval_report if args.approval else render_report
+            text = render(load_json(args.result), config, pr.get("url"), note, args.run_url)
             args.out.write_text(text, encoding="utf-8", newline="\n")
         elif args.command == "publish-comment":
-            print(json.dumps({"event": "comment", "state": publish_comment(args.issue, args.body_file, config)}))
+            print(json.dumps({"event": "comment", "state": publish_comment(args.issue, args.body_file, config, approval=args.approval)}))
         elif args.command == "publish-pr":
-            outcome = publish_pr(args.issue, args.title_file, args.body_file, config)
+            outcome = publish_pr(args.issue, args.title_file, args.body_file, config, approval=args.approval)
             write_json(args.out, outcome)
             print(json.dumps({"event": "pull-request", **outcome}))
     except ContributionError as error:

@@ -994,7 +994,7 @@ def approval_lines(body: object, config: dict) -> tuple[list[str], str | None]:
 
 
 def approve_line(line: str, index: CatalogueIndex, brands: BrandTable, config: dict, year_limit: int,
-                 pending: dict[tuple[str, str], int], suggested: dict[str, int]) -> dict:
+                 pending: dict[tuple[str, str], int], suggested: dict[tuple[str, str], int]) -> dict:
     """One 'brand | model | year | type | sources' line of the maintainer: APPROVED with its record, or REFUSED and why.
     The maintainer's research is trusted; the line is still held to the catalogue's rules (known brand, form and
     year range, sources, no duplicate) because it changes the catalogue every user gets."""
@@ -1053,7 +1053,7 @@ def approve_line(line: str, index: CatalogueIndex, brands: BrandTable, config: d
     if near:
         entry["matches"] = [index.describe(rid) for rid in near]
         entry["warnings"].append("similar catalogue entries exist; check that this is a different model")
-    lines = {suggested[key] for key in brands.keys(model, code) | brands.keys(prefixed or model, code) if key in suggested}
+    lines = {suggested[(code, key)] for key in brands.keys(model, code) | brands.keys(prefixed or model, code) if (code, key) in suggested}
     if lines:
         entry["suggestedLine"] = min(lines) + 1
     else:
@@ -1096,13 +1096,13 @@ def evaluate_approval(issue: dict, comment: dict, config: dict, root: Path, open
         result["counts"] = {"submitted": len(rows), "APPROVED": 0, "REFUSED": 0}
         return result
     result["approvedBy"] = config["maintainer"]
-    # The suggested lines, to say which approved model was suggested where.
-    suggested: dict[str, int] = {}
+    # The suggested lines by brand and model key, to say which approved model was suggested where.
+    suggested: dict[tuple[str, str], int] = {}
     brief = prepare(issue, config, index, brands)
     for line in brief["entries"]:
         if line["brandCode"]:
             for key in brands.keys(line["submitted"]["model"], line["brandCode"]):
-                suggested.setdefault(key, line["index"])
+                suggested.setdefault((line["brandCode"], key), line["index"])
     pending = pending_entries(open_prs or [], f"{config['approval']['branchPrefix']}{number}", root, brands, git)
     limit = max_year(root)
     # Every comparison key of a name, as the catalogue check and apply compare them ("Casio FX-999X" is "FX-999X").

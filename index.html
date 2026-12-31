@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XdkXhlZkMzifVjqfkBs4e3uQliwXo361RM1Mo1mqAn0='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-uCa7aA58dcsNE0YOBwXsN3FKfx6xvjBWtgNIeyKQLCU='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="9c5232e3d43fd796">
+<meta name="app-version" content="f5e2decf69196a0f">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -284,8 +284,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 <h3>Your calculators now in the catalogue</h3>
                 <p>These calculators you added yourself have the same brand and model as a calculator in this version of the catalogue. ‘Move to the catalogue’ puts your mark and details on the catalogue's entry, keeps a year or type of yours that differs as your correction, and removes the one you added; a copy of your collection as it was is kept under Saved copies for a few days. ‘Keep mine’ leaves both, and the match is not offered again.</p>
                 <ul class="adopt-list" id="adopt-list" aria-label="Calculators you added that are now in the catalogue"></ul>
-                <p class="note" id="adopt-status" aria-live="polite"></p>
             </div>
+            <p class="note" id="adopt-status" aria-live="polite" tabindex="-1"></p>
 
             <div class="panel" id="suggest">
                 <h3>Suggest for the catalogue</h3>
@@ -1933,6 +1933,9 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 } else if (op.type === "details") {
                     latest.set("d:" + op.id, entryText(op.entry));
                 } else if (op.type === "adopt") {
+                    // A move refused because another window renamed the calculator changed nothing: nothing to expect.
+                    const now = custom.get(op.id);
+                    if (now && (now.b !== op.b || now.m !== op.m)) { return; }
                     // Moving an added calculator to the catalogue removes it and its mark under the old identifier. Its
                     // details may stay there (when the catalogue entry has others), so earlier expectations for them go.
                     // The catalogue entry must carry the mark and details the move carried ("a:", checked below).
@@ -2385,7 +2388,17 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         MAX_KEPT: 2000,
         index: null,
         kept: null,
-        key(text) { return Query.compact(Query.normalise(String(text).replace(/\s*\(version-[0-9]+\)/gi, ""))); },
+        /** A model name as a comparison key. Unlike the search, "+" counts ("48G+" is not "48G"); calcuseum's "(version-N)" does not. */
+        key(text) { return Query.compact(Query.normalise(String(text).replace(/\s*\(version-[0-9]+\)/gi, "").replace(/\+/g, " plus "))); },
+        /** The keys of a name: alone, and after each name of its brand ("HP 41C", "Hewlett Packard 41C"). */
+        keys(brand, name) {
+            const model = Adopt.key(name);
+            if (!model) { return []; }
+            return [model].concat([brand.name].concat(brand.words.split(" "), [brand.words]).map(function (alias) {
+                const prefix = Adopt.key(alias);
+                return prefix ? prefix + model : "";
+            }).filter(Boolean));
+        },
         /** Brand code and model key -> catalogue calculators (the embedded catalogue, without the user's corrections). */
         build(base) {
             const index = new Map();
@@ -2397,8 +2410,10 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 index.set(full, list);
             };
             base.calculators.forEach(function (calc) {
-                calc.exact.forEach(function (key) { add(key, calc); });
-                calc.aka.split(",").forEach(function (name) { add(Adopt.key(name), calc); });
+                const brand = BRAND.get(calc.brand);
+                [calc.model].concat(calc.aka.split(",")).forEach(function (name) {
+                    Adopt.keys(brand, name.trim()).forEach(function (key) { add(key, calc); });
+                });
             });
             return index;
         },
@@ -2514,6 +2529,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             adoptKey = null;
             adoptPanel();
             $("adopt-status").textContent = "Kept as your own calculator. It is not offered again for this catalogue entry.";
+            adoptFocus();
             return;
         }
         if (!State.writable) {
@@ -2542,9 +2558,14 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 ? "Not moved: this calculator was changed in another window. Check it and try again."
                 : "Moved: " + calc.title + " now carries your mark" + (both ? "" : " and details") + ".";
             View.refreshRows();
-            const next = $("adopt-list").querySelector("button");
-            if (next) { next.focus(); }
+            adoptFocus();
         });
+    }
+
+    /** After a move or keep: the next match's first button, or the result (outside the panel, which may be hidden now). */
+    function adoptFocus() {
+        const next = $("adopt").hidden ? null : $("adopt-list").querySelector("button");
+        (next || $("adopt-status")).focus();
     }
 
     /** The 'Suggest for the catalogue' panel: rebuilt when the added calculators change, so ticks and focus survive other changes. */

@@ -2432,3 +2432,49 @@ test("without Web Locks, a move that another window overwrites with older data i
     await assertClean(problems);
     await context.close();
 });
+
+test("matching keeps '+': an added HP 48G+ is offered only the catalogue's 48G+, not 48G", async () => {
+    const original = JSON.stringify({ schemaVersion: 4, items: { "u-hp48gplus": "owned" },
+        custom: { "u-hp48gplus": { b: "HP", m: "48G+" }, "u-hp48gplain": { b: "HP", m: "HP 48G" } }, corrections: {}, details: {} });
+    const { context, page, problems } = await open({ init: seeded(original) });
+    const offered = await page.evaluate(() => { const s = window.CALCINV.state();
+        return window.CALCINV.Adopt.matches(s.baseCatalogue, s.collection.custom, new Set()).map((m) => [m.id, m.candidates.map((c) => c.id)]); });
+    assert.deepEqual(offered, [["u-hp48gplain", ["46598"]], ["u-hp48gplus", ["314632"]]]);
+    assert.equal(await page.locator('#adopt-list li[data-id="u-hp48gplus"] select').count(), 0, "one candidate: no choice");
+    await assertClean(problems);
+    await context.close();
+});
+
+test("without Web Locks, a move refused because another window renamed the calculator settles without a warning", async () => {
+    const original = JSON.stringify({ schemaVersion: 4, items: { "u-hp41cmine": "wish" }, custom: { "u-hp41cmine": { b: "HP", m: "HP-41C" } },
+        corrections: {}, details: {} });
+    const init = { script: (a) => {
+        Object.defineProperty(Navigator.prototype, "locks", { get() { return undefined; } });
+        if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(a[0], a[1]); }
+    }, arg: [KEY, original] };
+    const { context, page, problems } = await open({ init });
+    await page.evaluate((k) => { const d = JSON.parse(localStorage.getItem(k)); d.custom["u-hp41cmine"].m = "HP-41CX"; localStorage.setItem(k, JSON.stringify(d)); }, KEY);
+    await page.click('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]');
+    await page.waitForFunction(() => window.CALCINV.state().unconfirmed.length === 0, null, { timeout: 10000 });
+    assert.equal(await page.locator('[data-banner="save"]').count(), 0);
+    assert.equal(await page.evaluate(() => window.CALCINV.state().unconfirmed.length), 0);
+    assert.deepEqual(JSON.parse(await raw(page)).custom, { "u-hp41cmine": { b: "HP", m: "HP-41CX" } });
+    await assertClean(problems);
+    await context.close();
+});
+
+test("the result of the last move or keep stays visible and gets the focus after the panel hides", async () => {
+    const original = JSON.stringify({ schemaVersion: 4, items: {}, custom: { "u-hp41cmine": { b: "HP", m: "HP-41C" }, "u-hp12cmine": { b: "HP", m: "12C" } },
+        corrections: {}, details: {} });
+    const { context, page, problems } = await open({ init: seeded(original) });
+    await page.click('#adopt-list li[data-id="u-hp12cmine"] button[data-adopt="keep"]');
+    assert.equal(await page.evaluate(() => document.activeElement.closest("li").dataset.id), "u-hp41cmine", "the next match's button");
+    await page.click('#adopt-list li[data-id="u-hp41cmine"] button[data-adopt="move"]');
+    await settle(page);
+    assert.equal(await page.isHidden("#adopt"), true);
+    assert.equal(await page.isVisible("#adopt-status"), true);
+    assert.match(await page.textContent("#adopt-status"), /^Moved: HP 41C/);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "adopt-status");
+    await assertClean(problems);
+    await context.close();
+});

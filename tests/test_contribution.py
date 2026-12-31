@@ -615,6 +615,14 @@ class ApprovalTests(Sandbox):
         self.assertIn("another line of this approval", result["entries"][1]["reason"])
         self.assertFalse(result["accepted"])
 
+    def test_a_suggested_line_counts_only_for_its_own_brand(self) -> None:
+        data = issue(["Casio | X-100"], number=12)
+        entry = self.approve([f"HP | X-100 | | | {DATAMATH}"], data=data)["entries"][0]
+        self.assertEqual(entry["status"], "APPROVED")
+        self.assertIsNone(entry["suggestedLine"])
+        self.assertTrue(any("not one of the calculators suggested" in w for w in entry["warnings"]))
+        self.assertEqual(self.approve([f"Casio | X-100 | | | {DATAMATH}"], data=data)["entries"][0]["suggestedLine"], 1)
+
     def test_models_in_open_catalogue_pull_requests_are_refused(self) -> None:
         contributed = json.dumps({"note": "n", "entries": [{"id": "m-casio-fx-991es-plus", "b": "casio", "m": "fx-991ES PLUS", "src": DATAMATH, "issue": 12}]})
         git = lambda *args: contributed if args[1].startswith("refs/remotes/origin/catalogue/issue-12:") else ""

@@ -27,6 +27,18 @@ Second round (two comments of the same review that were not in the first list):
 | New browser test: overwritten move without Web Locks put back; with Web Locks a deleted calculator not brought back | Fails on the previous `index.html`, passes now | pass |
 | New Python test: the same model with and without the brand in one approval | pass | pass |
 
+Third round (Copilot's review of `6bf98b5`):
+
+- **"+" counts when matching.** Adoption builds its own keys from the model and "also known as" names (with and without the brand) and reads "+" as "plus", so an added HP 48G+ is offered only 48G+ (314632), not 48G (46598).
+- **A refused move expects nothing.** Without Web Locks, `Saving.verify` skips a move whose stored calculator no longer has the confirmed brand and model, so there are no retries and no false warning.
+- **The result stays visible.** The result line is outside the panel; after the last move or keep it gets the focus (otherwise the next match's first button does).
+- **Suggested lines by brand.** An approval's "suggested on line N" compares brand and model, so an HP X-100 does not match a suggested Casio X-100.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Three new browser tests ("+", refused move without Web Locks, result and focus) | Fail on the previous `index.html`, pass now | pass |
+| New Python test: a suggested line counts only for its own brand | pass | pass |
+
 ## Change of 2026-12-31: maintainer approval of uncertain models; added calculators that are now in the catalogue
 
 Branch `feature/catalogue-approve-and-adopt`. Python 3.13.5, Node.js 22.23.4, playwright-core 1.57.0 with its pinned Chromium.

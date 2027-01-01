@@ -21,7 +21,7 @@ The workflow is in the repository but does nothing until steps 1 to 4 are done. 
 4. **Push the branch and merge it** after reviewing it. Workflows only run from the default branch. Nothing runs at this point unless a labelled issue is opened.
 5. **Dry run** on an existing suggestion (see [Dry run](#dry-run-and-verification-only)). Read the run summary: the report, the statuses and the evidence. Repeat with a few test issues, for example lines from [evals/calculator-verification/dataset.json](../../evals/calculator-verification/dataset.json).
 6. **Report mode.** Add `catalogue-verify` to a suggestion issue. The run posts its report as a comment on the issue. This is the default mode: no branches and no PRs.
-7. **Branch protection** on `main` (*Settings → Rules → Rulesets*): require a pull request, require the checks of the *Validation* workflow (*Python tests*, *Browser tests*, *Agentic workflow lock file is current*), block force pushes. Branches `catalogue/issue-*` must stay writable for the workflow.
+7. **Branch protection** on `main` (*Settings → Rules → Rulesets*): require a pull request, require the checks of the *Validation* workflow (*Python tests*, *Browser tests*, *Agentic workflow lock file is current*), block force pushes. Branches `catalogue/issue-*` and `catalogue/approved-*` must stay writable for the workflows.
 8. **Pull request mode** only when steps 5 and 6 look right:
    - *Settings → Actions → General → Workflow permissions*: tick **Allow GitHub Actions to create and approve pull requests**. The workflow only creates PRs; it never approves them.
    - Optional, so that CI runs on these PRs: a fine-grained token with **Contents** and **Pull requests** read/write on this repository only, stored with `gh secret set CATALOGUE_PR_TOKEN`.
@@ -92,8 +92,28 @@ The workflow is used for triage (decision of 2026-12-30). Most real models come 
 
 - `DUPLICATE`, `REJECTED` and malformed lines: answer the suggester from the report; nothing to add.
 - `UNCERTAIN` for a brand the app does not have yet, listed by a brand register: decide whether the brand belongs in the collection. Adding it is a change to the app: the brand table in `index.html`, the generator, `brands` in the configuration and the tests. Then add the model to [data/manual-entries.json](../../data/manual-entries.json).
-- `UNCERTAIN`: the reason and links say what was found and what was missing. They show the year conflicts, the near-miss model names and which single sources confirmed the model. Finish the research yourself. If the model holds up, add it to [data/manual-entries.json](../../data/manual-entries.json).
+- `UNCERTAIN`: the reason and links say what was found and what was missing. They show the year conflicts, the near-miss model names and which single sources confirmed the model. Finish the research yourself. If the model holds up, approve it (next section).
 - `VERIFIED`: review it as above.
+
+### Approving uncertain models
+
+Comment on the suggestion issue, from the owner's account:
+
+```text
+/catalogue-approve
+Casio | fx-9860G II | 2008 | Graphing | https://example.org/fx-9860g-ii
+```
+
+One line per model (`brand | model | year | type | sources`; year and type may be empty; 1 to 3 https sources). The *Catalogue approval* workflow replies within a few minutes with a table per line, and, if every line was approved, a PR on `catalogue/approved-N` assigned to you. A refused line stops the whole approval: correct it and post the approval again. Review the PR with the checklist above; the sources are yours, not checked by the workflow. Details: [README.md](README.md#maintainer-approval).
+
+| Reply says | What to do |
+| --- | --- |
+| "only the maintainer can approve" | The comment was not written by `maintainer` in [config/catalogue-contribution.json](../../config/catalogue-contribution.json) |
+| "already in the catalogue" / "already proposed in an open catalogue pull request" | Nothing to add, or merge or close that PR first |
+| "the brand is not one the app has" | Add the brand to the app first (see above) |
+| "the type is not one the catalogue uses" | Leave the type empty, or use one of the listed types |
+| "the automated checks of the change did not pass" | Read the run log; a test failure on `main` itself must be fixed first |
+| No reply at all | The comment did not start with `/catalogue-approve`, was on a PR, or was not by the owner; or the workflow is disabled |
 
 ## Cost and consumption
 
@@ -113,6 +133,7 @@ The workflow is used for triage (decision of 2026-12-30). Most real models come 
 | Goal | How |
 | --- | --- |
 | Stop opening PRs, keep reports | `gh variable delete CATALOGUE_CONTRIBUTION_MODE` |
+| Stop maintainer approvals | `gh workflow disable catalogue-approval.yml` |
 | Stop all runs at once | `gh workflow disable catalogue-contribution.lock.yml` (enable again with `gh workflow enable`) |
 | Remove the workflow | Delete `.github/workflows/catalogue-contribution.md` and `.lock.yml` in a PR; delete the secrets `COPILOT_GITHUB_TOKEN` and `CATALOGUE_PR_TOKEN`; revoke both tokens on GitHub |
 | Reject a proposed addition | Close the PR; delete the `catalogue/issue-N` branch |

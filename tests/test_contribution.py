@@ -533,6 +533,152 @@ class ApplyTests(Sandbox):
                 cc.apply(result, CONFIG, self.tmp)
 
 
+MAINTAINER = CONFIG["maintainer"]
+REPO_ISSUES = "https://api.github.com/repos/jwvdvuurst/calculator-inventory/issues"
+
+
+def comment(lines: list[str], number: int = 12, login: str = MAINTAINER, command: str = "/catalogue-approve") -> dict:
+    return {"id": 99, "body": "\n".join([command] + lines), "user": {"login": login, "type": "User"},
+            "issue_url": f"{REPO_ISSUES}/{number}",
+            "html_url": f"https://github.com/jwvdvuurst/calculator-inventory/issues/{number}#issuecomment-99"}
+
+
+class ApprovalTests(Sandbox):
+    """The maintainer's approval of models the check left UNCERTAIN: no AI, the same rules for the catalogue."""
+    DATA = issue(["Casio | fx-991ES PLUS | 2008 | Pocket", "HP | HP-15C Limited Edition", "Casio | FX82MS"], number=12)
+
+    def approve(self, lines: list[str], data: dict | None = None, open_prs=None, git=None, **kw) -> dict:
+        return cc.evaluate_approval(data or self.DATA, comment(lines, **kw), CONFIG, self.tmp, open_prs=open_prs, git=git)
+
+    def test_approved_lines_become_records_with_the_maintainer_and_sources(self) -> None:
+        result = self.approve([f"Casio | fx-991ES PLUS | 2008 | pocket | {DATAMATH} {MUSEUM_NL}",
+                               "HP | HP-15C Limited Edition | ~2011 |  | https://en.wikipedia.org/wiki/HP-15C"])
+        self.assertTrue(result["accepted"], result)
+        self.assertEqual(result["counts"], {"submitted": 2, "APPROVED": 2, "REFUSED": 0})
+        first, second = (e["record"] for e in result["entries"])
+        self.assertEqual(first, {"b": "casio", "m": "fx-991ES PLUS", "t": "2008", "y": 2008, "f": "Pocket",
+                                 "src": f"{DATAMATH}; {MUSEUM_NL}", "approvedBy": MAINTAINER})
+        self.assertEqual(second, {"b": "hp", "m": "15C Limited Edition", "k": "HP-15C Limited Edition", "t": "~2011", "y": 2011,
+                                  "src": "https://en.wikipedia.org/wiki/HP-15C", "approvedBy": MAINTAINER})
+        self.assertEqual([e["suggestedLine"] for e in result["entries"]], [1, 2])
+
+    def test_apply_appends_approved_entries_marked_with_the_approver(self) -> None:
+        result = self.approve([f"Casio | fx-991ES PLUS | 2008 | Pocket | {DATAMATH}"])
+        added = cc.apply(result, CONFIG, self.tmp)
+        self.assertEqual(added, [{"id": "m-casio-fx-991es-plus", "b": "casio", "m": "fx-991ES PLUS", "t": "2008", "y": 2008, "f": "Pocket",
+                                  "src": DATAMATH, "approvedBy": MAINTAINER, "issue": 12}])
+
+    def test_only_the_maintainer_on_a_suggestion_issue(self) -> None:
+        line = [f"Casio | fx-991ES PLUS | 2008 | Pocket | {DATAMATH}"]
+        cases = {"someone else": self.approve(line, login="mallory"),
+                 "maintainer with other case is fine": self.approve(line, login=MAINTAINER.upper()),
+                 "no label": self.approve(line, data=issue(["Casio | fx-991ES PLUS"], number=12, labels=())),
+                 "pull request": self.approve(line, data=dict(self.DATA, pull_request={"url": "x"})),
+                 "comment of another issue": cc.evaluate_approval(self.DATA, comment(line, number=13), CONFIG, self.tmp),
+                 "other command": self.approve(line, command="/catalogue-approve-all"),
+                 "nothing to approve": self.approve([])}
+        for name, result in cases.items():
+            if name.endswith("is fine"):
+                self.assertTrue(result["accepted"], name)
+                continue
+            self.assertFalse(result["accepted"], name)
+            self.assertTrue(result["problems"], name)
+            self.assertEqual(result["entries"], [], name)
+            with self.assertRaises(cc.ContributionError, msg=name):
+                cc.apply(result, CONFIG, self.tmp)
+
+    def test_lines_are_held_to_the_catalogue_rules_and_one_bad_line_stops_all(self) -> None:
+        good = f"Casio | fx-991ES PLUS | 2008 | Pocket | {DATAMATH}"
+        bad = {"unknown brand": f"Acme | Z1 | 1975 | | {DATAMATH}",
+               "already in the catalogue": f"Casio | FX-82MS | | | {DATAMATH}",
+               "four fields": "Casio | fx-5800P | 2006 | Pocket",
+               "no source": "Casio | fx-5800P | 2006 | Pocket | ",
+               "not https": "Casio | fx-5800P | 2006 | Pocket | http://example.org/x",
+               "too many sources": "Casio | fx-5800P | | | " + " ".join(f"https://example.org/{i}" for i in range(4)),
+               "unknown type": f"Casio | fx-5800P | 2006 | Scientific | {DATAMATH}",
+               "bad year": f"Casio | fx-5800P | 20066 | | {DATAMATH}",
+               "future year": f"Casio | fx-5800P | 2099 | | {DATAMATH}",
+               "markup": f"Casio | fx-<b>5800P | | | {DATAMATH}",
+               "twice": good}
+        for name, line in bad.items():
+            result = self.approve([good, line])
+            self.assertEqual(result["entries"][0]["status"], "APPROVED", name)
+            self.assertEqual(result["entries"][1]["status"], "REFUSED", name)
+            self.assertFalse(result["accepted"], name)
+            with self.assertRaises(cc.ContributionError, msg=name):
+                cc.apply(result, CONFIG, self.tmp)
+        self.assertEqual(cc.load_json(self.tmp / "data" / "contributed-entries.json")["entries"], [])
+
+    def test_the_same_model_twice_with_and_without_the_brand_is_refused_not_failing_apply(self) -> None:
+        result = self.approve([f"Casio | Casio FX-999X | | | {DATAMATH}", f"Casio | FX-999X | | | {DATAMATH}"])
+        self.assertEqual([e["status"] for e in result["entries"]], ["APPROVED", "REFUSED"])
+        self.assertIn("another line of this approval", result["entries"][1]["reason"])
+        self.assertFalse(result["accepted"])
+
+    def test_a_suggested_line_counts_only_for_its_own_brand(self) -> None:
+        data = issue(["Casio | X-100"], number=12)
+        entry = self.approve([f"HP | X-100 | | | {DATAMATH}"], data=data)["entries"][0]
+        self.assertEqual(entry["status"], "APPROVED")
+        self.assertIsNone(entry["suggestedLine"])
+        self.assertTrue(any("not one of the calculators suggested" in w for w in entry["warnings"]))
+        self.assertEqual(self.approve([f"Casio | X-100 | | | {DATAMATH}"], data=data)["entries"][0]["suggestedLine"], 1)
+
+    def test_models_in_open_catalogue_pull_requests_are_refused(self) -> None:
+        contributed = json.dumps({"note": "n", "entries": [{"id": "m-casio-fx-991es-plus", "b": "casio", "m": "fx-991ES PLUS", "src": DATAMATH, "issue": 12}]})
+        git = lambda *args: contributed if args[1].startswith("refs/remotes/origin/catalogue/issue-12:") else ""
+        prs = [{"number": 40, "headRefName": "catalogue/issue-12"}]
+        result = self.approve([f"Casio | fx-991ES PLUS | 2008 | Pocket | {DATAMATH}"], open_prs=prs, git=git)
+        self.assertEqual(result["entries"][0]["status"], "REFUSED")
+        self.assertIn("#12", result["entries"][0]["reason"])
+        # The approval's own branch is rebuilt, so its entries do not count against it.
+        own = [{"number": 41, "headRefName": "catalogue/approved-12"}]
+        own_git = lambda *args: contributed if args[1].startswith("refs/remotes/origin/catalogue/approved-12:") else ""
+        self.assertTrue(self.approve([f"Casio | fx-991ES PLUS | 2008 | Pocket | {DATAMATH}"], open_prs=own, git=own_git)["accepted"])
+
+    def test_a_model_that_was_not_suggested_or_is_close_to_another_is_flagged_not_refused(self) -> None:
+        result = self.approve([f"Casio | FX82MS Plus | | | {DATAMATH}"])
+        entry = result["entries"][0]
+        self.assertEqual(entry["status"], "APPROVED")
+        self.assertIsNone(entry["suggestedLine"])
+        self.assertTrue(any("not one of the calculators suggested" in w for w in entry["warnings"]))
+        self.assertIn("78835", [m["id"] for m in entry["matches"]])
+
+    def test_a_check_result_cannot_carry_an_approver_and_an_approval_needs_it(self) -> None:
+        verified_result = ApplyTests.result(self)  # type: ignore[arg-type]
+        verified_result["entries"][0]["record"]["approvedBy"] = MAINTAINER
+        with self.assertRaises(cc.ContributionError):
+            cc.apply(verified_result, CONFIG, self.tmp)
+        approval = self.approve([f"Casio | fx-991ES PLUS | 2008 | Pocket | {DATAMATH}"])
+        approval["entries"][0]["record"]["approvedBy"] = "mallory"
+        with self.assertRaises(cc.ContributionError):
+            cc.apply(approval, CONFIG, self.tmp)
+        approval["entries"][0]["record"].pop("approvedBy")
+        with self.assertRaises(cc.ContributionError):
+            cc.apply(approval, CONFIG, self.tmp)
+
+    def test_reply_and_pull_request_text_are_inert_and_complete(self) -> None:
+        result = self.approve([f"Casio | fx-991ES PLUS | 2008 | Pocket | {DATAMATH} https://example.org/@x[y](z)"])
+        reply = cc.render_approval_report(result, CONFIG, "https://github.com/jwvdvuurst/calculator-inventory/pull/41")
+        self.assertTrue(reply.startswith(CONFIG["approval"]["reportMarker"]))
+        self.assertIn("pull/41", reply)
+        self.assertIn("suggested on line 1", reply)
+        self.assertNotIn("@x", reply)
+        added = cc.apply(result, CONFIG, self.tmp)
+        title, body = cc.render_approval_pr(result, CONFIG, added, ["Python tests: pass"])
+        self.assertEqual(title, "Catalogue: add 1 calculator approved by the maintainer from #12")
+        self.assertIn("m-casio-fx-991es-plus", body)
+        self.assertIn("issuecomment-99", body)
+        self.assertIn("not verified by the automated evidence check", body)
+        self.assertNotIn("@" + MAINTAINER, body)
+        refused = self.approve(["Acme | Z1 | | | https://example.org/z"])
+        self.assertIn("Nothing was added", cc.render_approval_report(refused, CONFIG))
+        problem = self.approve(["x"], login="mallory")
+        self.assertIn("not processed", cc.render_approval_report(problem, CONFIG))
+
+    def test_diff_policy_accepts_an_approved_entry(self) -> None:
+        self.assertIn("approvedBy", cc.CONTRIBUTED_KEYS)
+
+
 class DiffPolicyTests(unittest.TestCase):
     """check-diff against a throwaway git repository."""
 

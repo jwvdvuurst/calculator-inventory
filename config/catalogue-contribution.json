@@ -6,6 +6,15 @@
  "recheckLabel": "catalogue-verify",
  "branchPrefix": "catalogue/issue-",
  "reportMarker": "<!-- calcinv:catalogue-contribution-report v1 -->",
+ "approval": {
+  "note": "The maintainer's approval of models the check left UNCERTAIN: a comment by the maintainer on the suggestion issue that starts with the command on a line of its own, then one 'brand | model | year | type | sources' line per model. Handled by .github/workflows/catalogue-approval.yml without AI; the same deterministic checks, tests and pull request as a verified addition.",
+  "command": "/catalogue-approve",
+  "branchPrefix": "catalogue/approved-",
+  "reportMarker": "<!-- calcinv:catalogue-approval-report v1 -->",
+  "maxCommentChars": 10000,
+  "maxLineChars": 1000,
+  "maxSources": 3
+ },
  "limits": {
   "maxIssueBodyChars": 20000,
   "maxEntries": 20,

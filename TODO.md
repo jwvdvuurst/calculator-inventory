@@ -29,7 +29,9 @@ Part 1 (the form and the app's button) is done; see [docs/VALIDATION.md](docs/VA
 - Find out how issues #1 and #3 were created without the form's headings (the GitHub app on Android?). The workflow now reads such issues, but the form is the intended route.
 - Run `actionlint`, `shellcheck` and `zizmor` on the compiled workflow (`gh aw compile --actionlint --shellcheck --zizmor`, needs Docker). Not done yet.
 - Decide whether the repository stays public: it is public now, which [AGENTS.md](AGENTS.md) does not allow without the owner's approval (calcuseum publishes no licence).
-- Part 3: when a new catalogue has a model the user added, offer to move the user's mark and details to it and remove the added entry (a migration with tests).
+- Part 3 is done (branch `feature/catalogue-approve-and-adopt`): the app offers to move an added calculator onto the matching catalogue entry. Try it on the phone after the first release that contains one of your added calculators.
+- Maintainer approval (`/catalogue-approve`, [ADR 0005](docs/adr/0005-maintainer-approval-by-comment.md)) is implemented on the same branch. After merging, try it on test issue #6 with one model, and record the run in [docs/VALIDATION.md](docs/VALIDATION.md).
+- Pull-request mode: on 2026-12-31 the GitHub API still showed no ruleset on `main` and "Allow GitHub Actions to create and approve pull requests" off. Once both are on, set `CATALOGUE_CONTRIBUTION_MODE=pull-request`. Consider `CATALOGUE_PR_TOKEN`, since the ruleset's required checks do not start on PRs opened with `GITHUB_TOKEN`.
 
 ## Maintenance
 

@@ -4,6 +4,66 @@ This file records what was checked, how, and what was **not** checked. The statu
 
 State: commit `7f5425a`, 2026-12-24. Tools: Python 3.13.5, Node.js 22.23.4, and playwright-core 1.57.0 (pinned dev dependency) with Chromium 143.0.7499.4 (build 1200).
 
+## Change of 2026-12-31: fixes from the Copilot review of PR #14
+
+- **Move checks what it moves.** The `adopt` operation carries the confirmed brand and model, and does nothing when the stored entry differs. The correction is worked out when the operation is applied, from the entry as stored. A replay after the move moves a mark or details that earlier unconfirmed changes put back under the old identifier. `Saving.verify` no longer expects those details under the old identifier.
+- **Approvals and checks run one at a time.** The approval workflow uses the suggestion check's concurrency group `catalogue-suggestion` with `queue: max`, so approvals and checks never read the open catalogue PRs at the same time, and no waiting approval is dropped.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| New test: renamed by another window, not moved; year and type from the stored entry | Fails on the previous `index.html`, passes now | pass |
+| New test: without Web Locks, mark, edit and move in one task; nothing left under the old identifier, no warning | Fails on the previous `index.html`, passes now | pass |
+| `python -I -m unittest discover -s tests -p "test_*.py"` | 148 tests | pass |
+| `npm test` (tests/) | 88 tests | pass |
+| Shared concurrency group on GitHub | Not observed live | not-run |
+
+Second round (two comments of the same review that were not in the first list):
+
+- **An overwritten move is made again.** Without Web Locks, the save check also checks the catalogue entry for the mark and details the move carried, and a move this window already stored puts them back after an overwrite. A move that was never stored does not, so nothing another window deleted comes back.
+- **Duplicates within one approval** are compared on all of a name's keys, as `apply` does. "Casio FX-999X" and "FX-999X" in one comment: the second line is refused, so `apply` does not fail.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| New browser test: overwritten move without Web Locks put back; with Web Locks a deleted calculator not brought back | Fails on the previous `index.html`, passes now | pass |
+| New Python test: the same model with and without the brand in one approval | pass | pass |
+
+Third round (Copilot's review of `6bf98b5`):
+
+- **"+" counts when matching.** Adoption builds its own keys from the model and "also known as" names (with and without the brand) and reads "+" as "plus", so an added HP 48G+ is offered only 48G+ (314632), not 48G (46598).
+- **A refused move expects nothing.** Without Web Locks, `Saving.verify` skips a move whose stored calculator no longer has the confirmed brand and model, so there are no retries and no false warning.
+- **The result stays visible.** The result line is outside the panel; after the last move or keep it gets the focus (otherwise the next match's first button does).
+- **Suggested lines by brand.** An approval's "suggested on line N" compares brand and model, so an HP X-100 does not match a suggested Casio X-100.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Three new browser tests ("+", refused move without Web Locks, result and focus) | Fail on the previous `index.html`, pass now | pass |
+| New Python test: a suggested line counts only for its own brand | pass | pass |
+
+Fourth round (Copilot's review of `0194d52`): without Web Locks, the save check keeps the moved mark and the moved details as separate expectations. A later change of the catalogue entry's details replaces only the details expectation, and a mark change only the mark's. New browser test (move, edit the note, an overwrite that keeps the note but loses the mark: the mark is put back): fails on `93aa499`, passes now.
+
+Fifth round (Copilot's review of `06f1230`): a move that moved nothing when saved (the calculator was deleted in another window first) is not kept for replay; the correction a move made is recorded at save time, checked, put back after an overwrite, and replaced by a later correction; "€" counts in matching (TI €-1796 is not TI 1796). Three new browser tests: fail on `06f1230`, pass now.
+
+Sixth round (Copilot's review of `78273e5`): the move records what it moved when it is saved, from the data read then, instead of a snapshot taken at the click, so a mark or note another window removed or changed first is not brought back. Details left under the old identifier (both had details) are recorded, checked and put back after an overwrite. Two new browser tests: fail on `78273e5`, pass now.
+
+## Change of 2026-12-31: maintainer approval of uncertain models; added calculators that are now in the catalogue
+
+Branch `feature/catalogue-approve-and-adopt`. Python 3.13.5, Node.js 22.23.4, playwright-core 1.57.0 with its pinned Chromium.
+
+- **Maintainer approval** ([ADR 0005](adr/0005-maintainer-approval-by-comment.md)). A `/catalogue-approve` comment by the owner on a suggestion issue starts `.github/workflows/catalogue-approval.yml` (no AI). `catalogue_contribution.py approve` checks the author, the issue and every line (all or nothing). Then `apply`, the generator, `check-diff` and both test suites run, the change is pushed to `catalogue/approved-N`, and a PR is opened and assigned to the maintainer. Contributed entries can carry `approvedBy`; the generator drops it from the app's catalogue. Open catalogue PRs of both kinds count as duplicates for each other.
+- **Added calculators now in the catalogue** (TODO part 3). The app offers each added calculator whose brand and exact model name a catalogue entry has. *Move to the catalogue* moves the mark (owned wins) and details, keeps a differing year or type as a correction, removes the added calculator, and keeps a `pre-adopt-<version>` copy first. *Keep mine* is remembered per pair, on this device. The stored record format is unchanged (schema version 4).
+- **Pull-request mode not switched on.** On 2026-12-31 the GitHub API showed no ruleset on `main` (`rulesets` and `rules/branches/main` empty, no branch protection) and `can_approve_pull_request_reviews: false`, the API's value for "Allow GitHub Actions to create and approve pull requests". `CATALOGUE_CONTRIBUTION_MODE` was therefore not set.
+
+| Check | Result | Status |
+| --- | --- | --- |
+| `python -I -m unittest discover -s tests -p "test_*.py"` | 148 tests; 9 new in `ApprovalTests`: records, the maintainer only, the catalogue rules and all or nothing, open PRs of both kinds, flags for unsuggested and similar models, an approver only on approved records, inert reply and PR text | pass |
+| `npm test` (tests/) | 86 tests; 3 new: offer and move with mark, details, year correction and pre-adopt copy; several versions, owned wins, both with details, decline, *Keep mine* remembered after a reload; a chosen version without Web Locks | pass |
+| Generator in reuse mode leaves `data/` unchanged | Only `index.html` (CSP hashes, version) and `sw.js` changed | pass |
+| `catalogue-approval.yml` parses as YAML | yes | pass |
+| Approval workflow on GitHub | Only runs from the default branch, so after the merge | not-run |
+| `actionlint`, `zizmor` on the new workflow | Not installed here | not-run |
+| Pull-request mode end to end (a `VERIFIED` line, or an approval, to a PR) | Needs the merge, and for mode `pull-request` the repository settings above | not-run |
+| On the owner's phone: the move panel after a release that contains an added calculator | Not done | not-run |
+
 ## Run of 2026-12-30: third dry run, with the brand registers
 
 **Third dry run on GitHub** (run 52790558664, on `main` at `bd833f8`, test issue #6, mode `dry-run`). Every job succeeded. Nothing was posted on the issue (checked: no comments). Result:

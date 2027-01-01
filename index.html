@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Li5+5Z1fjS23iB4fApPYrny4JlQOJJwxS/M66ioTWZ4='; style-src 'sha256-cbG3NJnnXWKb8sCU1xd/uDtVekcOZoGRnxtx1U9ZlQw='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xRq5vIaAB+LikbvPouMfRYj7bt9pZ30c/q8kF7RFVxo='; style-src 'sha256-CeIjUTxsn0Vj9Ta4dahsUenzuqpXcRyPob3YEeRWkYA='; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f5c70" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14313b" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="8d0df3f2679d2ec3">
+<meta name="app-version" content="ea373dece53b0c3f">
 <meta name="description" content="Personal inventory and wishlist of calculators. Works without an account; data stays on this device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -145,6 +145,9 @@ section.manage { margin-top: 32px; }
 .panel p { margin: 0 0 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .suggest-list { list-style: none; padding: 0; margin: 4px 0 8px; }
+.adopt-list { list-style: none; padding: 0; margin: 4px 0 8px; }
+.adopt-list li { border-top: 1px solid var(--line); padding: 8px 0; }
+.adopt-list select { max-width: 100%; }
 .suggest-list label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .suggest-list input { width: 22px; height: 22px; margin: 0; flex: none; }
 .actions a.primary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--accent); border-radius: var(--radius);
@@ -276,6 +279,13 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                     <button type="button" class="link" id="export-list-download">Download as file</button>
                 </div>
             </div>
+
+            <div class="panel" id="adopt" hidden>
+                <h3>Your calculators now in the catalogue</h3>
+                <p>These calculators you added yourself have the same brand and model as a calculator in this version of the catalogue. ‘Move to the catalogue’ puts your mark and details on the catalogue's entry, keeps a year or type of yours that differs as your correction, and removes the one you added; a copy of your collection as it was is kept under Saved copies for a few days. ‘Keep mine’ leaves both, and the match is not offered again.</p>
+                <ul class="adopt-list" id="adopt-list" aria-label="Calculators you added that are now in the catalogue"></ul>
+            </div>
+            <p class="note" id="adopt-status" aria-live="polite" tabindex="-1"></p>
 
             <div class="panel" id="suggest">
                 <h3>Suggest for the catalogue</h3>
@@ -1034,9 +1044,10 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         KEY: "calcinv.collection.v1",
         QUARANTINE_PREFIX: "calcinv.collection.v1.damaged.",
         CLEARED_PREFIX: "calcinv.collection.v1.cleared.",
-        // Saved copies: damaged data, data removed by another page, and the copy made before a schema update.
-        COPY: /^calcinv\.collection\.v1\.(?:(damaged|cleared)\.[0-9TZ:.-]{1,30}|pre-v[0-9]{1,4}|pre-alias-[0-9a-z.-]{1,40})$/,
-        PRE_COPY: /\.pre-(?:v[0-9]{1,4}|alias-[0-9a-z.-]{1,40})$/,   // copies made before an update of the stored data
+        // Saved copies: damaged data, data removed by another page, and the copies made before a schema update,
+        // before calculators renamed by the catalogue moved, and before added calculators moved to the catalogue.
+        COPY: /^calcinv\.collection\.v1\.(?:(damaged|cleared)\.[0-9TZ:.-]{1,30}|pre-v[0-9]{1,4}|pre-(?:alias|adopt)-[0-9a-z.-]{1,40})$/,
+        PRE_COPY: /\.pre-(?:v[0-9]{1,4}|(?:alias|adopt)-[0-9a-z.-]{1,40})$/,   // copies made before an update of the stored data
         aliases: null,                  // the catalogue's alias map (old identifier -> new), set at start-up
         aliasVersion: "",               // the catalogue version, for the name of the pre-rename copy
         store: null,
@@ -1140,18 +1151,20 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         },
 
         /**
-         * The key of the copy made before the stored data is first saved in this schema version, or (alias)
-         * before it is first saved with identifiers that this catalogue renamed. The two kinds have their own
-         * keys, so one never replaces the other.
+         * The key of the copy made before the stored data is first saved in this schema version, before it is
+         * first saved with identifiers that this catalogue renamed (alias), or before added calculators are first
+         * moved to their catalogue calculators in this catalogue ("adopt"). Each kind has its own keys, so one
+         * never replaces another.
          */
         preKey(alias) {
+            if (alias === "adopt") { return Storage.KEY + ".pre-adopt-" + Storage.aliasVersion; }
             return alias ? Storage.KEY + ".pre-alias-" + Storage.aliasVersion : Storage.KEY + ".pre-v" + Collection.SCHEMA_VERSION;
         },
         /** Keep the stored record as it was before such an update. Only the latest copy of each kind is kept. Returns true when stored. */
         preMigrationCopy(raw, alias) {
             if (!Storage.available) { return false; }
             const key = Storage.preKey(alias);
-            const kind = alias ? ".pre-alias-" : ".pre-v";
+            const kind = alias === "adopt" ? ".pre-adopt-" : alias ? ".pre-alias-" : ".pre-v";
             try {
                 Storage.store.setItem(key, raw); // a failed setItem leaves an earlier value under this key as it was
                 if (Storage.store.getItem(key) !== raw) { return false; }
@@ -1161,6 +1174,21 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             }
             Storage.removeCopies(Storage.quarantined().filter(function (k) { return k !== key && Storage.PRE_COPY.test(k) && k.indexOf(Storage.KEY + kind) === 0; }));
             return true;
+        },
+        /**
+         * Before the first added calculator moves to the catalogue in this catalogue version, keep the stored record
+         * as it was. Later moves keep that first copy. Returns true when a copy exists (or nothing is stored).
+         */
+        preAdoptCopy() {
+            if (!Storage.available) { return true; }
+            let raw;
+            try {
+                raw = Storage.store.getItem(Storage.KEY);
+                if (raw === null || Storage.store.getItem(Storage.preKey("adopt")) !== null) { return true; }
+            } catch (error) {
+                return false;
+            }
+            return Storage.preMigrationCopy(raw, "adopt");
         },
         /**
          * Called once per start after a successful save. The pre-update copy goes after successful saves
@@ -1473,7 +1501,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
      * Changes are operations, not snapshots. Each save re-reads storage and replays the
      * unsaved operations on top, so another tab's changes are never overwritten wholesale.
      */
-    function applyOperation(data, op) {
+    function applyOperation(data, op, saved) {
         const items = data.items, custom = data.custom, corrections = data.corrections, details = data.details;
         if (op.type === "set") { if (op.value) { items.set(op.id, op.value); } else { items.delete(op.id); } }
         else if (op.type === "custom") {
@@ -1488,6 +1516,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             // The user's own details for a calculator (any identifier); null removes them.
             if (op.entry) { details.set(op.id, op.entry); } else { details.delete(op.id); }
         }
+        else if (op.type === "adopt") { return adoptOperation(data, op, saved); }
         else if (op.type === "merge") {
             Transfer.merge(items, op.items).forEach(function (status, id) { items.set(id, status); });
             Transfer.mergeCustom(custom, op.custom).forEach(function (entry, id) { custom.set(id, entry); });
@@ -1504,6 +1533,56 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         else if (op.type === "clear") { items.clear(); custom.clear(); corrections.clear(); details.clear(); }
     }
 
+    /**
+     * An added calculator is now in the catalogue (the user chose to move it). Replayed on freshly read data, so:
+     * - The added calculator must still be the one the user confirmed (op.b, op.m). If another window changed its
+     *   brand or model meanwhile, nothing moves.
+     * - The year or type that becomes a correction is worked out here, from the entry as stored now and the catalogue
+     *   entry; the user's existing corrections win.
+     * - The mark moves (owned beats wish). The details move unless the catalogue entry has details of its own: equal
+     *   ones are merged, others stay under the old identifier (as for renamed calculators).
+     * - When the added calculator is gone already (moved before), a mark or details that an earlier change put back
+     *   under its identifier are moved the same way, so replaying earlier changes never leaves them behind.
+     * - saved: this window already stored the move, but without Web Locks it is not confirmed yet. If another window
+     *   overwrote it with older data, what the stored move did is put back: the mark and details it moved (op.mark,
+     *   op.details), the details it left under the old identifier (op.kept) and the correction it made (op.fix). A move
+     *   that was never stored, or that moved nothing when it was stored (save() does not keep it then), does not do
+     *   this, so it cannot bring back data deleted before it was saved.
+     * Returns true when it moved the added calculator. Each such application records op.mark, op.details, op.kept and
+     * op.fix from the data it moved; the last one is the application save() stored, on freshly read data, so a mark or
+     * details another window changed or removed before the save are recorded as they were then.
+     */
+    function adoptOperation(data, op, saved) {
+        const items = data.items, custom = data.custom, corrections = data.corrections, details = data.details;
+        const entry = custom.get(op.id);
+        if (entry && (entry.b !== op.b || entry.m !== op.m)) { return false; }
+        const mark = items.get(op.id) || null, own = details.get(op.id) || null, theirs = details.get(op.to) || null;
+        if (items.has(op.id)) {
+            const a = items.get(op.id), b = items.get(op.to);
+            items.set(op.to, a === "owned" || b === "owned" ? "owned" : "wish");
+            items.delete(op.id);
+        }
+        if (details.has(op.id)) {
+            if (!details.has(op.to)) { details.set(op.to, details.get(op.id)); details.delete(op.id); }
+            else if (JSON.stringify(details.get(op.to)) === JSON.stringify(details.get(op.id))) { details.delete(op.id); }
+        }
+        if (!entry) {
+            if (saved && op.mark && items.get(op.to) !== "owned" && items.get(op.to) !== op.mark) { items.set(op.to, op.mark); }
+            if (saved && op.details && !details.has(op.to) && !details.has(op.id)) { details.set(op.to, op.details); }
+            if (saved && op.kept && !details.has(op.id)) { details.set(op.id, op.kept); }
+            if (saved && op.fix) { corrections.set(op.to, Object.freeze(Object.assign({}, op.fix, corrections.get(op.to) || {}))); }
+            return false;
+        }
+        op.mark = mark;
+        op.details = own && !theirs ? own : null;
+        op.kept = own && theirs && JSON.stringify(own) !== JSON.stringify(theirs) ? own : null;
+        const calc = State.baseCatalogue && State.baseCatalogue.byId.get(op.to);
+        op.fix = calc ? Adopt.fix(entry, calc) : null;
+        if (op.fix) { corrections.set(op.to, Object.freeze(Object.assign({}, op.fix, corrections.get(op.to) || {}))); }
+        custom.delete(op.id);
+        return true;
+    }
+
     function copyData(data) {
         return { items: new Map(data.items), custom: new Map(data.custom), corrections: new Map(data.corrections), details: new Map(data.details) };
     }
@@ -1516,7 +1595,8 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
 
     function recompute() {
         const data = copyBase();
-        State.unconfirmed.concat(State.pending).forEach(function (op) { applyOperation(data, op); });
+        State.unconfirmed.forEach(function (op) { applyOperation(data, op, true); });
+        State.pending.forEach(function (op) { applyOperation(data, op); });
         State.collection = { schemaVersion: Collection.SCHEMA_VERSION, updatedAt: State.collection.updatedAt, items: data.items,
             custom: data.custom, corrections: data.corrections, details: data.details };
         refreshCatalogue();
@@ -1746,9 +1826,12 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 // Replayed on freshly read data, this window's changes can take the collection past the limits
                 // together with another window's: then they are not saved (a change that does not grow it is).
                 const confirmed = copyBase();
-                State.unconfirmed.forEach(function (p) { applyOperation(confirmed, p); });
+                State.unconfirmed.forEach(function (p) { applyOperation(confirmed, p, true); });
                 const data = copyData(confirmed);
-                State.pending.forEach(function (p) { applyOperation(data, p); });
+                // A move that found nothing to move (another window deleted the calculator first) is not kept as unconfirmed,
+                // so a later replay can never put back what was deleted before it was saved.
+                const moved = new Set();
+                State.pending.forEach(function (p) { if (applyOperation(data, p) === true) { moved.add(p); } });
                 // A restore puts back what this window already showed, so it is not checked.
                 if (!State.pending.some(function (p) { return p.type === "restore"; }) && !withinLimits(data, confirmed)) {
                     State.pending = [];
@@ -1764,7 +1847,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 ok = Storage.write(next);
                 if (ok) {
                     if (!Saving.locked()) {
-                        State.unconfirmed = State.unconfirmed.concat(State.pending.filter(function (p) { return p.type === "set" || p.type === "custom" || p.type === "correct" || p.type === "details"; }));
+                        State.unconfirmed = State.unconfirmed.concat(State.pending.filter(function (p) { return p.type === "set" || p.type === "custom" || p.type === "correct" || p.type === "details" || (p.type === "adopt" && moved.has(p)); }));
                     }
                     State.writable = true; State.lock = null; State.lockedRaw = null; State.base = data; State.pending = []; State.collection.updatedAt = next.updatedAt; Storage.requestPersistence();
                     State.storedRaw = Storage.lastWritten; State.storedVersion = Collection.SCHEMA_VERSION; State.storedAliased = false;
@@ -1863,12 +1946,36 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                     latest.set("k:" + op.id, entryText(op.entry));
                 } else if (op.type === "details") {
                     latest.set("d:" + op.id, entryText(op.entry));
+                } else if (op.type === "adopt") {
+                    // A move refused because another window renamed the calculator changed nothing: nothing to expect.
+                    const now = custom.get(op.id);
+                    if (now && (now.b !== op.b || now.m !== op.m)) { return; }
+                    // Moving an added calculator to the catalogue removes it and its mark under the old identifier. Its
+                    // details may stay there (when the catalogue entry has others), so earlier expectations for them go.
+                    // The catalogue entry must carry the mark ("m:") and the details ("n:") the move carried; checked below.
+                    latest.set("c:" + op.id, null); latest.set("s:" + op.id, null); latest.delete("d:" + op.id);
+                    if (op.mark) { latest.set("m:" + op.to, op); }
+                    if (op.details) { latest.set("n:" + op.to, op); }
+                    if (op.fix) { latest.set("f:" + op.to, op); }
+                    if (op.kept) { latest.set("o:" + op.id, op); } // details left under the old identifier
                 } else {
                     latest.set("s:" + op.id, op.value || null);
                 }
+                // A later change of the catalogue entry's mark, or of its details, replaces only that part of what a move expected there.
+                if (op.type === "set") { latest.delete("m:" + op.id); }
+                if (op.type === "details") { latest.delete("n:" + op.id); latest.delete("o:" + op.id); }
+                if (op.type === "correct") { latest.delete("f:" + op.id); }
             });
             const missing = Array.from(latest.keys()).filter(function (key) {
                 const id = key.slice(2);
+                if (key[0] === "m") { const mark = items.get(id); return !(mark === "owned" || mark === latest.get(key).mark); }
+                if (key[0] === "n") { return !details.has(id) && !details.has(latest.get(key).id); }
+                if (key[0] === "o") { return !details.has(id); }
+                if (key[0] === "f") {
+                    // Each corrected field must be there; a value the user had corrected before wins, so any value counts.
+                    const fix = corrections.get(id) || {};
+                    return Object.keys(latest.get(key).fix).some(function (field) { return fix[field] === undefined; });
+                }
                 const now = key[0] === "c" ? entryText(custom.get(id)) : key[0] === "k" ? entryText(corrections.get(id)) :
                     key[0] === "d" ? entryText(details.get(id)) : (items.get(id) || null);
                 return now !== latest.get(key);
@@ -2129,6 +2236,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
                 s.units > s.owned ? "Counting duplicates you own " + NUMBER.format(s.units) + " calculators." : ""
             ].filter(Boolean).join(" ");
             suggestPanel();
+            adoptPanel();
             $("stat-unknown").textContent = s.unknown
                 ? NUMBER.format(s.unknown) + " stored entr" + (s.unknown === 1 ? "y is" : "ies are") + " not in this catalogue and will be kept."
                 : "";
@@ -2290,6 +2398,196 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         }
     };
     let suggestKey = null;
+
+    /**
+     * Calculators the user added that a later catalogue has too: same brand and the same model name, compared
+     * without case, spaces and punctuation (as the search's exact match). Never guessed from similar names, and
+     * never moved without the user: the panel offers each match, and "Keep mine" is remembered per pair.
+     */
+    const Adopt = {
+        KEPT_KEY: "calcinv.adopt.kept.v1",
+        KEPT: /^u-[a-z0-9]{6,24}>[0-9a-z-]{1,40}$/,
+        MAX_KEPT: 2000,
+        index: null,
+        kept: null,
+        /** A model name as a comparison key. Unlike the search, "+" and "€" count ("48G+" is not "48G", "€-1796" not "1796"); calcuseum's "(version-N)" does not. */
+        key(text) { return Query.compact(Query.normalise(String(text).replace(/\s*\(version-[0-9]+\)/gi, "").replace(/\+/g, " plus ").replace(/€/g, " euro "))); },
+        /** The keys of a name: alone, and after each name of its brand ("HP 41C", "Hewlett Packard 41C"). */
+        keys(brand, name) {
+            const model = Adopt.key(name);
+            if (!model) { return []; }
+            return [model].concat([brand.name].concat(brand.words.split(" "), [brand.words]).map(function (alias) {
+                const prefix = Adopt.key(alias);
+                return prefix ? prefix + model : "";
+            }).filter(Boolean));
+        },
+        /** Brand code and model key -> catalogue calculators (the embedded catalogue, without the user's corrections). */
+        build(base) {
+            const index = new Map();
+            const add = function (key, calc) {
+                if (!key) { return; }
+                const full = calc.brand + "\t" + key;
+                const list = index.get(full) || [];
+                if (list.indexOf(calc) === -1) { list.push(calc); }
+                index.set(full, list);
+            };
+            base.calculators.forEach(function (calc) {
+                const brand = BRAND.get(calc.brand);
+                [calc.model].concat(calc.aka.split(",")).forEach(function (name) {
+                    Adopt.keys(brand, name.trim()).forEach(function (key) { add(key, calc); });
+                });
+            });
+            return index;
+        },
+        /** [{ id, entry, candidates }] for the added calculators with at least one catalogue calculator not kept apart. */
+        matches(base, custom, kept) {
+            if (!custom.size) { return []; }
+            if (!Adopt.index || Adopt.index.base !== base) { Adopt.index = { base: base, map: Adopt.build(base) }; }
+            const found = [];
+            Array.from(custom.keys()).sort().forEach(function (id) {
+                const entry = custom.get(id);
+                const brand = Catalogue.brandFor(entry.b, null);
+                if (!brand.builtin) { return; } // the catalogue has only its own brands
+                const candidates = (Adopt.index.map.get(brand.code + "\t" + Adopt.key(entry.m)) || [])
+                    .filter(function (calc) { return !kept.has(id + ">" + calc.id); })
+                    .sort(Query.comparators.brand);
+                if (candidates.length) { found.push({ id: id, entry: entry, candidates: candidates }); }
+            });
+            return found;
+        },
+        /** The added calculator's year and type where they differ from the catalogue's: kept as the user's correction. */
+        fix(entry, calc) {
+            const fix = {};
+            if (entry.y !== undefined && entry.y !== calc.year) { fix.y = entry.y; }
+            if (entry.f && entry.f.toLowerCase() !== calc.form.toLowerCase()) { fix.f = entry.f; }
+            return Object.keys(fix).length ? Object.freeze(fix) : null;
+        },
+        /** Pairs the user chose to keep apart (this device only; not part of the collection or its backups). */
+        readKept() {
+            if (Adopt.kept) { return Adopt.kept; }
+            Adopt.kept = new Set();
+            try {
+                const raw = Storage.available ? JSON.parse(Storage.store.getItem(Adopt.KEPT_KEY) || "[]") : [];
+                if (Array.isArray(raw)) {
+                    raw.slice(0, Adopt.MAX_KEPT).forEach(function (pair) { if (typeof pair === "string" && Adopt.KEPT.test(pair)) { Adopt.kept.add(pair); } });
+                }
+            } catch (error) { /* unreadable: nothing is kept apart, so the matches are offered again */ }
+            return Adopt.kept;
+        },
+        keep(id, calcIds) {
+            const kept = Adopt.readKept();
+            calcIds.forEach(function (to) { kept.add(id + ">" + to); });
+            // Pairs of calculators that were deleted meanwhile are dropped, and the list stays bounded.
+            const list = Array.from(kept).filter(function (pair) { return State.collection.custom.has(pair.split(">")[0]); }).slice(-Adopt.MAX_KEPT);
+            Adopt.kept = new Set(list);
+            if (!Storage.available) { return; }
+            try { Storage.store.setItem(Adopt.KEPT_KEY, JSON.stringify(list)); } catch (error) { /* kept apart in this window only */ }
+        }
+    };
+    let adoptKey = null;
+
+    /** The 'Your calculators now in the catalogue' panel and its banner. Rebuilt only when the matches change. */
+    function adoptPanel() {
+        const found = Adopt.matches(State.baseCatalogue, State.collection.custom, Adopt.readKept());
+        const key = found.map(function (m) { return m.id + ":" + JSON.stringify(m.entry) + ":" + m.candidates.map(function (c) { return c.id; }).join(","); }).join("\n");
+        if (key === adoptKey) { return; }
+        adoptKey = key;
+        $("adopt").hidden = !found.length;
+        View.banner("adopt", found.length ? (found.length === 1 ? "A calculator you added is" : NUMBER.format(found.length) + " calculators you added are") +
+            " now in the catalogue. You can move your marks and details to the catalogue's entry." : null, false,
+            [{ label: "Review", run: function () {
+                $("adopt").scrollIntoView();
+                const first = $("adopt-list").querySelector("button");
+                if (first) { first.focus(); }
+            } }]);
+        const describe = function (calc) {
+            return calc.title + " (" + [calc.yearText || "year unknown", calc.form].filter(Boolean).join(", ") + ")";
+        };
+        $("adopt-list").replaceChildren.apply($("adopt-list"), found.map(function (m) {
+            const li = el("li");
+            li.dataset.id = m.id;
+            const own = Catalogue.brandFor(m.entry.b, null);
+            const title = m.entry.m.toLowerCase().indexOf(own.name.toLowerCase() + " ") === 0 ? m.entry.m : own.name + " " + m.entry.m;
+            li.append(el("p", "name", "Yours: " + title + " (" + [m.entry.y ? String(m.entry.y) : "year unknown", m.entry.f].filter(Boolean).join(", ") + ")"));
+            if (m.candidates.length === 1) {
+                li.append(el("p", null, "Catalogue: " + describe(m.candidates[0])));
+            } else {
+                const pickId = "adopt-pick-" + m.id;
+                const label = el("label", null, "Catalogue (" + m.candidates.length + " versions): ");
+                label.htmlFor = pickId;
+                const pick = el("select");
+                pick.id = pickId;
+                m.candidates.forEach(function (calc) { const option = el("option", null, describe(calc)); option.value = calc.id; pick.append(option); });
+                const p = el("p");
+                p.append(label, pick);
+                li.append(p);
+            }
+            const actions = el("div", "actions");
+            const move = el("button", "primary", "Move to the catalogue");
+            move.type = "button";
+            move.dataset.adopt = "move";
+            move.append(el("span", "visually-hidden", " " + title));
+            const keep = el("button", null, "Keep mine");
+            keep.type = "button";
+            keep.dataset.adopt = "keep";
+            keep.append(el("span", "visually-hidden", " " + title));
+            actions.append(move, keep);
+            li.append(actions);
+            return li;
+        }));
+    }
+
+    function onAdoptClick(event) {
+        const button = event.target instanceof Element ? event.target.closest("button[data-adopt]") : null;
+        if (!button) { return; }
+        const id = button.closest("li").dataset.id;
+        const match = Adopt.matches(State.baseCatalogue, State.collection.custom, Adopt.readKept()).filter(function (m) { return m.id === id; })[0];
+        if (!match) { adoptKey = null; adoptPanel(); return; }
+        const pick = button.closest("li").querySelector("select");
+        const calc = pick ? match.candidates.filter(function (c) { return c.id === pick.value; })[0] : match.candidates[0];
+        if (!calc) { return; }
+        if (button.dataset.adopt === "keep") {
+            Adopt.keep(id, match.candidates.map(function (c) { return c.id; }));
+            adoptKey = null;
+            adoptPanel();
+            $("adopt-status").textContent = "Kept as your own calculator. It is not offered again for this catalogue entry.";
+            adoptFocus();
+            return;
+        }
+        if (!State.writable) {
+            $("adopt-status").textContent = "Saving is off, so nothing can be moved now. See the message at the top.";
+            return;
+        }
+        const both = State.collection.details.has(id) && State.collection.details.has(calc.id);
+        const fix = Adopt.fix(match.entry, calc);
+        if (!window.confirm("Move your " + calc.title + " to the catalogue's entry? " + (both ? "Your mark moves there" : "Your mark and details move there") +
+                (fix ? ", your " + (fix.y !== undefined && fix.f ? "year and type are" : fix.f ? "type is" : "year is") + " kept as your correction" : "") +
+                ", and the calculator you added is removed." +
+                (both ? " Both have details: the catalogue entry's are kept, and yours stay in your backups under the old entry." : ""))) {
+            return;
+        }
+        if (!Storage.preAdoptCopy() && !window.confirm("There is no room for a copy of your collection as it is now. Move anyway? Export a backup first if you are unsure.")) {
+            return;
+        }
+        recoveryPanel();
+        // What the move carries (mark, details, correction) is recorded when it is saved, from the data read then.
+        const op = { type: "adopt", id: id, to: calc.id, b: match.entry.b, m: match.entry.m };
+        if (!fits(op)) { View.banner("size", TOO_LARGE, true); return; }
+        commit(op).then(function (ok) {
+            const kept = State.collection.custom.get(id);
+            $("adopt-status").textContent = !ok ? "" : kept
+                ? "Not moved: this calculator was changed in another window. Check it and try again."
+                : "Moved: " + calc.title + " now carries your mark" + (both ? "" : " and details") + ".";
+            View.refreshRows();
+            adoptFocus();
+        });
+    }
+
+    /** After a move or keep: the next match's first button, or the result (outside the panel, which may be hidden now). */
+    function adoptFocus() {
+        const next = $("adopt").hidden ? null : $("adopt-list").querySelector("button");
+        (next || $("adopt-status")).focus();
+    }
 
     /** The 'Suggest for the catalogue' panel: rebuilt when the added calculators change, so ticks and focus survive other changes. */
     function suggestPanel() {
@@ -2629,6 +2927,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
         const pre = /^pre-v([0-9]+)$/.exec(rest);
         if (pre) { return "Before the update to storage format " + pre[1]; }
         if (rest.indexOf("pre-alias-") === 0) { return "Before calculators were renamed in catalogue " + rest.slice("pre-alias-".length); }
+        if (rest.indexOf("pre-adopt-") === 0) { return "Before your calculators moved to catalogue " + rest.slice("pre-adopt-".length); }
         const when = rest.slice(rest.indexOf(".") + 1).replace("T", " ").slice(0, 16);
         return (rest.indexOf("cleared.") === 0 ? "Removed by another page, saved " : "Damaged data, saved ") + when;
     }
@@ -2990,6 +3289,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
             suggestPanel();
         });
         $("suggest-copy").addEventListener("click", copySuggestion);
+        $("adopt-list").addEventListener("click", onAdoptClick);
         $("suggest-open").addEventListener("click", copyOnOpen);
         $("export").addEventListener("click", function () { exportCollection(false); });
         $("export-download").addEventListener("click", function () { exportCollection(true); });
@@ -3025,7 +3325,7 @@ textarea { width: 100%; min-height: 160px; font: inherit; font-size: 16px; borde
 
     // Hooks for automated tests (not an API; state() returns the live state).
     window.CALCINV = Object.freeze({ Validation: Validation, Catalogue: Catalogue, Collection: Collection, Query: Query,
-        Transfer: Transfer, Storage: Storage, Platform: Platform, Details: Details, Suggest: Suggest, state: function () { return State; } });
+        Transfer: Transfer, Storage: Storage, Platform: Platform, Details: Details, Suggest: Suggest, Adopt: Adopt, state: function () { return State; } });
 
     start();
 }());

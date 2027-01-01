@@ -66,7 +66,7 @@ DETAIL_LINK = re.compile(r"BONUS/([0-9]{5,6})[\\/]1\.htm$")
 # Source text is untrusted: no markup, control, bidirectional-override or zero-width characters.
 UNSAFE_TEXT = re.compile(r"[\x00-\x1f\x7f<>\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 MANUAL_KEYS = {"id", "b", "m", "k", "l", "p", "y", "t", "f", "g", "src"}
-CONTRIBUTED_KEYS = MANUAL_KEYS | {"issue"}  # the suggestion issue the entry was verified from
+CONTRIBUTED_KEYS = MANUAL_KEYS | {"issue", "approvedBy"}  # the suggestion issue; the maintainer, for a model they approved
 LISTING_REPORT_KEYS = ("rows", "yearUnknown", "yearRejected", "excludedPrefixes")
 EXPECTED_MINIMUM = {"canon": 800, "casio": 1800, "hp": 100, "sharp": 1500, "sinclair": 40, "ti": 600, "triumphadler": 290, "curta": 2,
                     "commodore": 18, "friden": 18, "monroe": 21, "philips": 12, "radioshack": 14, "remington": 12,
@@ -207,7 +207,9 @@ def add_entries(records: list[dict], report: dict) -> tuple[list[dict], dict]:
                 raise SystemExit(f"Unknown keys in {path.name} entry {entry.get('id')}: {sorted(unknown)}")
             if path == CONTRIBUTED and not (isinstance(entry.get("issue"), int) and entry["issue"] > 0 and entry.get("src")):
                 raise SystemExit(f"Contributed entry {entry.get('id')} needs its issue number and sources")
-            records.append({key: value for key, value in entry.items() if key not in ("src", "issue")})
+            if path == CONTRIBUTED and "approvedBy" in entry and not (isinstance(entry["approvedBy"], str) and entry["approvedBy"]):
+                raise SystemExit(f"Contributed entry {entry.get('id')} has an invalid approvedBy")
+            records.append({key: value for key, value in entry.items() if key not in ("src", "issue", "approvedBy")})
     report["selected"] = len(records)
     return records, report
 
